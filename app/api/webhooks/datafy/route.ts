@@ -1,9 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordInbound, updateOutboundStatus } from "@/lib/wa-inbox";
+import { processarConversaAna } from "@/lib/ia/ana-whatsapp";
 
 export const runtime = "nodejs";
+// A resposta da IA roda em `after` (espera + modelo + envio): precisa de folga.
+export const maxDuration = 60;
 
 /**
  * Webhook de recebimento do WhatsApp via Datafy (drop-in da Meta Cloud API).
@@ -145,14 +148,20 @@ export async function POST(req: NextRequest) {
         const tsRaw = m?.timestamp;
         const ts = tsRaw != null ? Number(tsRaw) : undefined;
         try {
-          await recordInbound({
+          const gravada = await recordInbound({
             tenantId: tenant.id,
             phoneRaw: String(from),
             contactName: nameByWaId[String(from)] ?? undefined,
             body,
             waMessageId: m?.id ? String(m.id) : undefined,
             timestamp: Number.isFinite(ts) ? ts : undefined,
+            referral: (m?.referral as Record<string, unknown> | undefined) ?? null,
           });
+          // Atendente de IA: responde depois de devolver o 200 à Datafy,
+          // esperando alguns segundos para juntar mensagens seguidas.
+          if (gravada) {
+            after(() => processarConversaAna(gravada.conversationId, gravada.messageId));
+          }
         } catch (err) {
           console.error("[datafy webhook] erro ao gravar mensagem recebida:", err);
         }

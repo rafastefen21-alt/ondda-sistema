@@ -137,6 +137,9 @@ model Tenant {
   itauJurosMesPct    Decimal  @default(1) @db.Decimal(5, 2)
   itauDiasCarencia   Int      @default(1) // dias após o vencimento para começar a cobrar
 
+  // Atendente de IA no WhatsApp ("Ana") — ver lib/ia/ana-config.ts
+  iaAtendimento      Json?
+
   // Configurações de notificações automáticas (JSON — ver lib/notificacoes.ts)
   notificacoes     Json?
 
@@ -595,6 +598,12 @@ model WaConversation {
   lastMessageText String?
   lastDirection   String?   // "IN" | "OUT"
   unreadCount     Int       @default(0)
+
+  // Atendimento por IA (Ana)
+  iaPausadaAte        DateTime? // não responde até esta data (humano assumiu / pediu atendente)
+  iaProcessandoDesde  DateTime? // trava: uma resposta da IA em andamento
+  origemAnuncio       Json?     // "referral" do clique no anúncio (Click-to-WhatsApp)
+  amostraSolicitadaEm DateTime?
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

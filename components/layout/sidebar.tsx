@@ -137,6 +137,7 @@ const navItems: NavItem[] = [
       { href: "/configuracoes#integracoes",    label: "Integrações" },
       { href: "/configuracoes#usuarios",       label: "Usuários" },
       { href: "/configuracoes#notificacoes",   label: "Notificações" },
+      { href: "/configuracoes#ia-atendimento", label: "IA no WhatsApp" },
       { href: "/configuracoes#loja-online",    label: "Loja Online" },
     ],
   },

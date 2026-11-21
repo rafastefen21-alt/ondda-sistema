@@ -10,6 +10,8 @@ import { UsuariosManager } from "./usuarios-manager";
 import { IntegracoesForm } from "./integracoes-form";
 import { FiscalForm } from "./fiscal-form";
 import { NotificacoesForm } from "./notificacoes-form";
+import { IaAtendimentoForm } from "./ia-atendimento-form";
+import { mergeIaAtendimento } from "@/lib/ia/ana-config";
 
 export default async function ConfiguracoesPage() {
   const session = await auth();
@@ -216,6 +218,19 @@ export default async function ConfiguracoesPage() {
         <NotificacoesForm
           initial={tenant?.notificacoes ?? null}
           zapiConfigured={!!(tenant?.zapiInstanceId && tenant?.zapiToken)}
+        />
+      </div>
+
+      {/* Atendente de IA no WhatsApp */}
+      <div id="ia-atendimento" className="scroll-mt-6">
+        <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900">
+          <Settings className="h-5 w-5 text-blue-700" />
+          Atendimento com IA no WhatsApp
+        </h2>
+        <IaAtendimentoForm
+          initial={mergeIaAtendimento(tenant?.iaAtendimento ?? null)}
+          zapiConfigured={!!(tenant?.zapiInstanceId && tenant?.zapiToken)}
+          chaveConfigurada={!!process.env.ANTHROPIC_API_KEY}
         />
       </div>
 

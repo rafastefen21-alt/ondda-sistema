@@ -188,6 +188,66 @@ export async function zapiSendTemplate(
   }
 }
 
+/**
+ * Envia um documento (PDF) por link público. Só funciona dentro da janela de
+ * 24h desde a última mensagem do cliente.
+ */
+export async function zapiSendDocument(
+  cfg: ZApiConfig,
+  phone: string,
+  doc: { link: string; filename: string; caption?: string },
+): Promise<SendTextResult> {
+  const formatted = formatPhone(phone);
+  if (!isValidPhone(formatted)) return { phone, success: false, error: "Número de telefone inválido" };
+  if (!cfg.instanceId || !cfg.token) return { phone, success: false, error: "WhatsApp (Datafy) não configurado" };
+  try {
+    const res = await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}/messages`, {
+      method: "POST",
+      headers: authHeaders(cfg),
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: formatted,
+        type: "document",
+        document: {
+          link: doc.link,
+          filename: doc.filename,
+          ...(doc.caption ? { caption: doc.caption.slice(0, 1024) } : {}),
+        },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { phone, success: false, error: data?.error?.message ?? data?.message ?? `HTTP ${res.status}` };
+    }
+    return { phone, success: true, zapiMessageId: data?.messages?.[0]?.id ?? undefined };
+  } catch (err: unknown) {
+    return { phone, success: false, error: err instanceof Error ? err.message : "Erro desconhecido" };
+  }
+}
+
+/**
+ * Marca a mensagem do cliente como lida e mostra "digitando..." (dura até a
+ * próxima resposta ou 25 s). Best-effort: falha silenciosa.
+ */
+export async function zapiTyping(cfg: ZApiConfig, waMessageId: string): Promise<void> {
+  if (!cfg.instanceId || !cfg.token || !waMessageId) return;
+  try {
+    await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}/messages`, {
+      method: "POST",
+      headers: authHeaders(cfg),
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        status: "read",
+        message_id: waMessageId,
+        typing_indicator: { type: "text" },
+      }),
+    });
+  } catch {
+    /* ignora */
+  }
+}
+
 /** Substitui variáveis na mensagem: {nome}, {nomeFantasia}. */
 export function renderMessage(
   template: string,

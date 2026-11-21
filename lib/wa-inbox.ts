@@ -102,21 +102,37 @@ export async function recordInbound(args: {
   body: string;
   waMessageId?: string;
   timestamp?: number; // epoch em segundos (Meta Cloud API)
-}) {
-  const { tenantId, phoneRaw, contactName, body, waMessageId, timestamp } = args;
+  /** "referral" da Meta quando o contato veio de um anúncio Click-to-WhatsApp. */
+  referral?: Record<string, unknown> | null;
+}): Promise<{ conversationId: string; messageId: string } | null> {
+  const { tenantId, phoneRaw, contactName, body, waMessageId, timestamp, referral } = args;
 
   if (waMessageId) {
     const dup = await prisma.waMessage.findFirst({
       where: { waMessageId, direction: "IN" },
       select: { id: true },
     });
-    if (dup) return;
+    if (dup) return null;
   }
 
   const convo = await ensureConversation(tenantId, phoneRaw, contactName);
   const when = timestamp ? new Date(timestamp * 1000) : new Date();
 
-  await prisma.waMessage.create({
+  if (referral && !convo.origemAnuncio) {
+    await prisma.waConversation.update({
+      where: { id: convo.id },
+      data: { origemAnuncio: referral as never },
+    });
+    // Marca a origem no card do CRM para medir o resultado da campanha.
+    if (convo.crmCardId) {
+      await prisma.crmCard.update({
+        where: { id: convo.crmCardId },
+        data: { leadSource: "anuncio_whatsapp" },
+      }).catch(() => {});
+    }
+  }
+
+  const msg = await prisma.waMessage.create({
     data: {
       conversationId: convo.id,
       direction: "IN",
@@ -135,6 +151,7 @@ export async function recordInbound(args: {
       unreadCount: { increment: 1 },
     },
   });
+  return { conversationId: convo.id, messageId: msg.id };
 }
 
 /** Obtém (ou cria) a conversa a partir de um card do CRM, para responder pelo card. */
@@ -176,7 +193,7 @@ export async function getOrCreateConversationForCard(
 /** Registra uma mensagem enviada (OUT) numa conversa existente. */
 export async function recordOutbound(
   conversationId: string,
-  args: { body: string; waMessageId?: string; authorName?: string | null; status?: string },
+  args: { body: string; waMessageId?: string; authorName?: string | null; status?: string; type?: string },
 ) {
   const now = new Date();
   await prisma.waMessage.create({
@@ -184,7 +201,7 @@ export async function recordOutbound(
       conversationId,
       direction: "OUT",
       body: args.body,
-      type: "text",
+      type: args.type ?? "text",
       waMessageId: args.waMessageId ?? null,
       authorName: args.authorName ?? null,
       status: args.status ?? "sent",

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { z } from "zod";
+import { mergeIaAtendimento } from "@/lib/ia/ana-config";
 
 const schema = z.object({
   // Loja customization
@@ -51,6 +52,8 @@ const schema = z.object({
   itauDiasCarencia: z.number().int().min(1).max(30).optional(),
   // Notificações automáticas
   notificacoes:     z.record(z.string(), z.unknown()).optional().nullable(),
+  // Atendente de IA no WhatsApp (Ana)
+  iaAtendimento:    z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function PATCH(req: NextRequest) {
@@ -115,6 +118,9 @@ export async function PATCH(req: NextRequest) {
       ...(d.itauMultaPct     !== undefined ? { itauMultaPct:     d.itauMultaPct } : {}),
       ...(d.itauJurosMesPct  !== undefined ? { itauJurosMesPct:  d.itauJurosMesPct } : {}),
       ...(d.itauDiasCarencia !== undefined ? { itauDiasCarencia: d.itauDiasCarencia } : {}),
+      ...(d.iaAtendimento !== undefined
+        ? { iaAtendimento: mergeIaAtendimento(d.iaAtendimento) as unknown as Prisma.InputJsonValue }
+        : {}),
       ...(d.notificacoes !== undefined
         ? { notificacoes: d.notificacoes != null ? (d.notificacoes as Prisma.InputJsonValue) : Prisma.DbNull }
         : {}),
