@@ -180,6 +180,8 @@ export default async function ConfiguracoesPage() {
                 zapiInstanceId: tenant.zapiInstanceId ?? null,
                 zapiToken:      tenant.zapiToken      ?? null,
                 datafyWebhookSecret: tenant.datafyWebhookSecret ?? null,
+                waApiBase:      tenant.waApiBase ?? null,
+                waWabaId:       tenant.waWabaId ?? null,
                 itauClientId:     tenant.itauClientId     ?? null,
                 itauClientSecret: tenant.itauClientSecret ?? null,
                 itauCertificado:  tenant.itauCertificado  ?? null,

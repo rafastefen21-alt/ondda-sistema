@@ -8,8 +8,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { mergeNotificacoes, LEMBRETE_TEMPLATE_CORPO } from "@/lib/notificacoes";
-
-const BASE = "https://cloud.datafyapi.com.br";
+import { DATAFY_BASE, waApiBase } from "@/lib/zapi";
 
 async function contexto() {
   const session = await auth();
@@ -21,20 +20,25 @@ async function contexto() {
   }
   const tenant = await prisma.tenant.findUnique({
     where: { id: session.user.tenantId },
-    select: { zapiToken: true, notificacoes: true },
+    select: { zapiToken: true, waApiBase: true, waWabaId: true, notificacoes: true },
   });
   if (!tenant?.zapiToken) {
-    return { erro: NextResponse.json({ error: "WhatsApp (Datafy) não configurado." }, { status: 400 }) };
+    return { erro: NextResponse.json({ error: "WhatsApp não configurado." }, { status: 400 }) };
   }
   const notif = mergeNotificacoes(tenant.notificacoes);
   const headers = { Authorization: `Bearer ${tenant.zapiToken}`, "Content-Type": "application/json" };
+  const base = waApiBase({ baseUrl: tenant.waApiBase });
 
-  const me = await fetch(`${BASE}/me`, { headers }).then((r) => r.json()).catch(() => null);
-  const wabaId = me?.waba_id as string | undefined;
-  if (!wabaId) {
-    return { erro: NextResponse.json({ error: "Não foi possível obter a conta (waba_id) na Datafy." }, { status: 502 }) };
+  // waba_id cadastrado em Integrações; na Datafy dá para descobrir pelo /me.
+  let wabaId = tenant.waWabaId?.trim() || undefined;
+  if (!wabaId && base === DATAFY_BASE) {
+    const me = await fetch(`${base.replace(/\/v1$/, "")}/me`, { headers }).then((r) => r.json()).catch(() => null);
+    wabaId = (me?.waba_id as string | undefined) ?? undefined;
   }
-  return { headers, wabaId, nome: notif.lembretes.templateNome, idioma: notif.lembretes.templateIdioma || "pt_BR" };
+  if (!wabaId) {
+    return { erro: NextResponse.json({ error: "Informe o ID da conta (waba_id) em Integrações → WhatsApp." }, { status: 400 }) };
+  }
+  return { headers, base, wabaId, nome: notif.lembretes.templateNome, idioma: notif.lembretes.templateIdioma || "pt_BR" };
 }
 
 interface TemplateMeta {
@@ -42,9 +46,9 @@ interface TemplateMeta {
   rejected_reason?: string; components?: Array<{ type?: string; text?: string }>;
 }
 
-async function buscar(ctx: { headers: Record<string, string>; wabaId: string; nome: string; idioma: string }) {
+async function buscar(ctx: { headers: Record<string, string>; base: string; wabaId: string; nome: string; idioma: string }) {
   const res = await fetch(
-    `${BASE}/v1/${ctx.wabaId}/message_templates?name=${encodeURIComponent(ctx.nome)}&limit=20`,
+    `${ctx.base}/${ctx.wabaId}/message_templates?name=${encodeURIComponent(ctx.nome)}&limit=20`,
     { headers: { Authorization: ctx.headers.Authorization } },
   );
   const data = await res.json().catch(() => ({}));
@@ -75,7 +79,7 @@ export async function POST() {
     if (existente) {
       return NextResponse.json({ ok: true, jaExistia: true, status: existente.status ?? null });
     }
-    const res = await fetch(`${BASE}/v1/${ctx.wabaId}/message_templates`, {
+    const res = await fetch(`${ctx.base}/${ctx.wabaId}/message_templates`, {
       method: "POST",
       headers: ctx.headers,
       body: JSON.stringify({

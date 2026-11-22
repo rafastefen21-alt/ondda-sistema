@@ -64,7 +64,7 @@ export async function enviarLembretesTenant(
 ): Promise<ResumoLembretes> {
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, notificacoes: true },
+    select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, notificacoes: true },
   });
   if (!tenant) throw new Error("Tenant não encontrado");
 
@@ -78,7 +78,7 @@ export async function enviarLembretesTenant(
   if (!ativo || notif.lembretes.diasAntes.length === 0) return resumo;
 
   const waPronto = !!(tenant.zapiInstanceId && tenant.zapiToken);
-  const cfg = { instanceId: tenant.zapiInstanceId ?? "", token: tenant.zapiToken ?? "" };
+  const cfg = { instanceId: tenant.zapiInstanceId ?? "", token: tenant.zapiToken ?? "", baseUrl: tenant.waApiBase };
 
   // Janela de vencimentos que interessa (do menor ao maior "dias antes")
   const alvos = new Map<string, number>(); // vencimento → diasAntes
@@ -131,7 +131,7 @@ export async function enviarLembretesTenant(
       continue;
     }
     if (!waPronto) {
-      resumo.resultados.push({ ...base, erro: "WhatsApp (Datafy) não configurado" });
+      resumo.resultados.push({ ...base, erro: "WhatsApp não configurado" });
       continue;
     }
 

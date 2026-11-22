@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
           include: {
             client: { select: { name: true, email: true, decisorEmail: true, nomeFantasia: true, phone: true, decisorPhone: true } },
             items: true,
-            tenant: { select: { name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true, notificacoes: true } },
+            tenant: { select: { name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, notificacoes: true } },
           },
         });
 
@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
               nome: clientName, pedido: shortId, valor: fmtBrl(total),
             });
             zapiSendText(
-              { instanceId: orderFull.tenant.zapiInstanceId, token: orderFull.tenant.zapiToken },
+              { instanceId: orderFull.tenant.zapiInstanceId, token: orderFull.tenant.zapiToken, baseUrl: orderFull.tenant.waApiBase },
               phone, msg,
             ).catch((e) => console.error("[MP-webhook] WA pagamento:", e));
           }

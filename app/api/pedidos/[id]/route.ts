@@ -258,7 +258,7 @@ export async function PATCH(
           phone: true, decisorPhone: true,
         },
       },
-      tenant: { select: { name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true, notificacoes: true } },
+      tenant: { select: { name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, notificacoes: true } },
     },
   });
 
@@ -331,7 +331,7 @@ export async function PATCH(
     ) {
       const msg = renderNotifMessage(notif.mensagens[msgKey], { nome: clientName, pedido: shortId });
       zapiSendText(
-        { instanceId: tenant.zapiInstanceId, token: tenant.zapiToken },
+        { instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase },
         phone,
         msg,
       ).catch((e) => console.error("[WA] falha silenciosa:", e));

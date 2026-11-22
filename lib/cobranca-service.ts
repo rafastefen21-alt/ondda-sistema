@@ -101,7 +101,7 @@ export async function emitirBoletoPagamento(
     where: { id: tenantId },
     select: {
       name: true, cnpj: true, emailRemetente: true,
-      zapiInstanceId: true, zapiToken: true, notificacoes: true,
+      zapiInstanceId: true, zapiToken: true, waApiBase: true, notificacoes: true,
       itauClientId: true, itauClientSecret: true, itauCertificado: true,
       itauChavePrivada: true, itauAgencia: true, itauConta: true,
       itauContaDac: true, itauAmbiente: true,
@@ -224,7 +224,7 @@ export async function emitirBoletoPagamento(
       const msg = renderNotifMessage(notif.mensagens.cobrancaGerada, {
         nome: clientName, pedido: shortId, valor: fmtBrl(total),
       }) + `\n\nBoleto (linha digitável):\n${boleto.linhaDigitavel}`;
-      const r = await zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken }, phone, msg);
+      const r = await zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase }, phone, msg);
       waOk = r.success;
     }
 
@@ -446,7 +446,7 @@ export async function reenviarBoletoPagamento(
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
     select: {
-      name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true,
+      name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true, waApiBase: true,
     },
   });
   if (!tenant) throw new Error("Distribuidora não encontrada.");
@@ -480,7 +480,7 @@ export async function reenviarBoletoPagamento(
     const msg =
       `Olá, ${clientName}! Segue o boleto do pedido #${shortId} — ${fmtBrl(total)}.\n\n` +
       `Linha digitável:\n${payment.linhaDigitavel}`;
-    const r = await zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken }, phone, msg);
+    const r = await zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase }, phone, msg);
     whatsapp = r.success;
   }
 
@@ -519,7 +519,7 @@ export async function autoGerarCobranca(orderId: string, tenantId: string): Prom
         where: { id: tenantId },
         select: {
           name: true, mpAccessToken: true, emailRemetente: true,
-          zapiInstanceId: true, zapiToken: true, notificacoes: true,
+          zapiInstanceId: true, zapiToken: true, waApiBase: true, notificacoes: true,
           itauClientId: true, itauCertificado: true, itauChavePrivada: true,
           itauConta: true, itauContaDac: true, itauClientSecret: true, itauAgencia: true,
           focusNfeToken: true,
@@ -644,7 +644,7 @@ export async function autoGerarCobranca(orderId: string, tenantId: string): Prom
         const msg = renderNotifMessage(notif.mensagens.cobrancaGerada, {
           nome: clientName, pedido: shortId, valor: fmtBrl(total),
         });
-        zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken }, phone, msg)
+        zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase }, phone, msg)
           .catch((e) => console.error("[COBRANCA-AUTO] WA error:", e));
       }
       console.log("[COBRANCA-AUTO] cobrança MP gerada para pedido", orderId);

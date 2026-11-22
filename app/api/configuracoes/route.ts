@@ -37,6 +37,8 @@ const schema = z.object({
   zapiInstanceId:   z.string().optional().nullable(),
   zapiToken:        z.string().optional().nullable(),
   datafyWebhookSecret: z.string().optional().nullable(),
+  waApiBase:        z.string().url().optional().nullable().or(z.literal("")),
+  waWabaId:         z.string().regex(/^\d*$/).optional().nullable(),
   // Itaú — API de Cobrança
   itauClientId:     z.string().optional().nullable(),
   itauClientSecret: z.string().optional().nullable(),
@@ -106,6 +108,8 @@ export async function PATCH(req: NextRequest) {
       ...(d.zapiInstanceId   !== undefined ? { zapiInstanceId:   d.zapiInstanceId   || null } : {}),
       ...(d.zapiToken        !== undefined ? { zapiToken:        d.zapiToken        || null } : {}),
       ...(d.datafyWebhookSecret !== undefined ? { datafyWebhookSecret: d.datafyWebhookSecret || null } : {}),
+      ...(d.waApiBase !== undefined ? { waApiBase: d.waApiBase || null } : {}),
+      ...(d.waWabaId !== undefined ? { waWabaId: d.waWabaId || null } : {}),
       // Itaú
       ...(d.itauClientId     !== undefined ? { itauClientId:     d.itauClientId     || null } : {}),
       ...(d.itauClientSecret !== undefined ? { itauClientSecret: d.itauClientSecret || null } : {}),

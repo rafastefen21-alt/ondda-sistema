@@ -1,5 +1,5 @@
 /**
- * Atendimento da Ana no WhatsApp (Datafy).
+ * Atendimento da Ana no WhatsApp (FUNIUX / Datafy — Meta Cloud API).
  *
  * Chamado pelo webhook (via `after`) a cada mensagem recebida:
  *  1. espera alguns segundos (mín. 3) para juntar as mensagens picadas;
@@ -25,7 +25,7 @@ async function carregarConversa(conversationId: string) {
   return prisma.waConversation.findUnique({
     where: { id: conversationId },
     include: {
-      tenant: { select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, iaAtendimento: true } },
+      tenant: { select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, iaAtendimento: true } },
     },
   });
 }
@@ -111,7 +111,7 @@ async function anotarNoCard(cardId: string | null, linha: string, extra: Record<
 
 /** Uma rodada de resposta: monta histórico, chama a Ana e executa o que ela decidir. */
 async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
-  const wa = { instanceId: c.tenant.zapiInstanceId!, token: c.tenant.zapiToken! };
+  const wa = { instanceId: c.tenant.zapiInstanceId!, token: c.tenant.zapiToken!, baseUrl: c.tenant.waApiBase };
   const recentes = await prisma.waMessage.findMany({
     where: { conversationId: c.id },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],

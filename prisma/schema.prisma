@@ -111,8 +111,12 @@ model Tenant {
   // Z-API (WhatsApp)
   zapiInstanceId   String?
   zapiToken        String?
-  // Segredo do webhook da Datafy (assinatura HMAC das mensagens recebidas)
+  // Segredo do webhook (assinatura HMAC das mensagens recebidas) — whsec_ da FUNIUX ou da Datafy
   datafyWebhookSecret String?
+  // Base da API do WhatsApp (gateway compatível com a Meta Cloud API). Vazio = Datafy.
+  waApiBase        String?
+  // ID da conta WhatsApp Business (waba_id) — onde ficam os modelos de mensagem
+  waWabaId         String?
 
   // Itaú — API de Cobrança (boleto registrado). Carteira 109.
   // Auth = mTLS (certificado + chave) + OAuth2 client_credentials.

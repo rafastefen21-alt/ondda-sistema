@@ -29,12 +29,12 @@ export async function POST(req: NextRequest) {
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { zapiInstanceId: true, zapiToken: true },
+    select: { zapiInstanceId: true, zapiToken: true, waApiBase: true },
   });
 
   if (!tenant?.zapiInstanceId || !tenant?.zapiToken) {
     return NextResponse.json(
-      { error: "WhatsApp (Datafy) não configurado. Vá em Configurações → Integrações." },
+      { error: "WhatsApp não configurado. Vá em Configurações → Integrações." },
       { status: 400 },
     );
   }
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { message, recipients } = parsed.data;
-  const cfg = { instanceId: tenant.zapiInstanceId, token: tenant.zapiToken };
+  const cfg = { instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase };
 
   const results = await Promise.all(
     recipients.map(async (r) => {

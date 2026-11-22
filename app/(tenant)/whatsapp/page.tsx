@@ -15,7 +15,7 @@ export default async function WhatsAppPage() {
   const [tenant, clients] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { zapiInstanceId: true, zapiToken: true },
+      select: { zapiInstanceId: true, zapiToken: true, waApiBase: true },
     }),
     prisma.user.findMany({
       where: { tenantId, role: "CLIENTE" },

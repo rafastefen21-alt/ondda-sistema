@@ -30,7 +30,7 @@ export default async function CrmPage() {
     }),
     prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { zapiInstanceId: true, zapiToken: true, slug: true },
+      select: { zapiInstanceId: true, zapiToken: true, waApiBase: true, slug: true },
     }),
   ]);
 

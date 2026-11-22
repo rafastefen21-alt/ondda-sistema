@@ -14,12 +14,12 @@ export async function POST() {
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: session.user.tenantId },
-    select: { zapiInstanceId: true, zapiToken: true },
+    select: { zapiInstanceId: true, zapiToken: true, waApiBase: true, waWabaId: true },
   });
 
   if (!tenant?.zapiInstanceId || !tenant?.zapiToken) {
     return NextResponse.json(
-      { error: "WhatsApp (Datafy) não configurado. Salve o Phone Number ID e o Token primeiro." },
+      { error: "WhatsApp não configurado. Salve o ID do número e o token primeiro." },
       { status: 400 },
     );
   }
@@ -28,7 +28,8 @@ export async function POST() {
     const result = await zapiTestConnection({
       instanceId: tenant.zapiInstanceId,
       token: tenant.zapiToken,
-    });
+      baseUrl: tenant.waApiBase,
+    }, tenant.waWabaId);
     return NextResponse.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Erro ao conectar";

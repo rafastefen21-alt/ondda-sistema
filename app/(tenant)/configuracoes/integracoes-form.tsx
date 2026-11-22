@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DATAFY_BASE, FUNIUX_BASE } from "@/lib/zapi";
 import {
   CheckCircle, CreditCard, Eye, EyeOff, Link2, FileText,
   AlertCircle, User, LogOut, Loader2, Mail, MessageCircle, Landmark,
@@ -52,6 +53,8 @@ interface Props {
     zapiInstanceId: string | null;
     zapiToken:      string | null;
     datafyWebhookSecret: string | null;
+    waApiBase:      string | null;
+    waWabaId:       string | null;
     itauClientId:     string | null;
     itauClientSecret: string | null;
     itauCertificado:  string | null;
@@ -86,10 +89,10 @@ export function IntegracoesForm({ initial }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // URL pública do webhook da Datafy (para colar no painel deles)
+  // URL pública do webhook do WhatsApp (para colar no painel do provedor)
   useEffect(() => {
     if (typeof window !== "undefined") {
-      setWebhookUrl(`${window.location.origin}/api/webhooks/datafy`);
+      setWebhookUrl(`${window.location.origin}/api/webhooks/whatsapp`);
     }
   }, []);
 
@@ -138,6 +141,16 @@ export function IntegracoesForm({ initial }: Props) {
   const [zapiInstanceId,  setZapiInstanceId]  = useState(initial.zapiInstanceId ?? "");
   const [zapiToken,       setZapiToken]       = useState(initial.zapiToken ?? "");
   const [datafyWebhookSecret, setDatafyWebhookSecret] = useState(initial.datafyWebhookSecret ?? "");
+  const [waProvedor, setWaProvedor] = useState<"funiux" | "datafy" | "outro">(
+    !initial.waApiBase ? (initial.zapiToken ? "datafy" : "funiux")
+    : initial.waApiBase === FUNIUX_BASE ? "funiux"
+    : initial.waApiBase === DATAFY_BASE ? "datafy" : "outro",
+  );
+  const [waApiBaseOutro, setWaApiBaseOutro] = useState(
+    initial.waApiBase && initial.waApiBase !== FUNIUX_BASE && initial.waApiBase !== DATAFY_BASE ? initial.waApiBase : "",
+  );
+  const [waWabaId, setWaWabaId] = useState(initial.waWabaId ?? "");
+  const nomeProvedor = waProvedor === "funiux" ? "FUNIUX" : waProvedor === "datafy" ? "Datafy" : "provedor";
   const [showWebhookSecret, setShowWebhookSecret] = useState(false);
   const [webhookUrl,      setWebhookUrl]      = useState("");
   const [copiedWebhook,   setCopiedWebhook]   = useState(false);
@@ -382,6 +395,10 @@ export function IntegracoesForm({ initial }: Props) {
         zapiInstanceId: zapiInstanceId || null,
         zapiToken:      zapiToken      || null,
         datafyWebhookSecret: datafyWebhookSecret || null,
+        waApiBase: waProvedor === "funiux" ? FUNIUX_BASE
+          : waProvedor === "datafy" ? DATAFY_BASE
+          : (waApiBaseOutro.trim().replace(/\/+$/, "") || null),
+        waWabaId: waWabaId.trim() || null,
       }),
     });
     setLoadingZapi(false);
@@ -401,12 +418,12 @@ export function IntegracoesForm({ initial }: Props) {
       const res = await fetch("/api/zapi/test", { method: "POST" });
       const data = await res.json();
       if (res.ok && data.connected) {
-        setTestResultZapi({ ok: true, msg: "WhatsApp conectado e pronto para disparos!" });
+        setTestResultZapi({ ok: true, msg: `WhatsApp conectado e pronto para disparos!${data.status ? ` (${data.status})` : ""}` });
       } else {
-        setTestResultZapi({ ok: false, msg: data.error ?? "Número não encontrado. Verifique o Phone Number ID e o Token no painel Datafy." });
+        setTestResultZapi({ ok: false, msg: data.error ?? `Número não encontrado. Verifique o ID do número e o token no painel ${nomeProvedor}.` });
       }
     } catch {
-      setTestResultZapi({ ok: false, msg: "Não foi possível conectar à Datafy." });
+      setTestResultZapi({ ok: false, msg: `Não foi possível conectar ao ${nomeProvedor}.` });
     } finally {
       setTestingZapi(false);
     }
@@ -1058,7 +1075,7 @@ export function IntegracoesForm({ initial }: Props) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <MessageCircle className="h-5 w-5 text-green-500" />
-            WhatsApp — Datafy
+            WhatsApp — API oficial ({nomeProvedor})
             <span
               className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold ${
                 zapiConfigured ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
@@ -1070,22 +1087,37 @@ export function IntegracoesForm({ initial }: Props) {
         </CardHeader>
         <CardContent>
           <p className="mb-4 text-sm text-gray-500">
-            Envie mensagens e faça disparos em massa pelo WhatsApp diretamente do sistema.
-            Conecte seu número em{" "}
-            <a
-              href="https://app.datafyapi.com.br"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-gray-700"
-            >
-              app.datafyapi.com.br
-            </a>{" "}
-            para obter o Phone Number ID e o Token (sk_live_...).
+            Envie mensagens e faça disparos pelo WhatsApp diretamente do sistema, pela API
+            oficial da Meta. Os dados (ID do número, ID da conta e token sk_live_...) estão no
+            painel do provedor.
           </p>
 
           <form onSubmit={saveZapi} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="zapiInstanceId">Phone Number ID</Label>
+              <Label htmlFor="waProvedor">Provedor</Label>
+              <select
+                id="waProvedor"
+                className={selectClass}
+                value={waProvedor}
+                onChange={(e) => setWaProvedor(e.target.value as "funiux" | "datafy" | "outro")}
+              >
+                <option value="funiux">FUNIUX (Aurora)</option>
+                <option value="datafy">Datafy</option>
+                <option value="outro">Outro (compatível com a Meta Cloud API)</option>
+              </select>
+              {waProvedor === "outro" && (
+                <Input
+                  placeholder="https://.../v1"
+                  value={waApiBaseOutro}
+                  onChange={(e) => setWaApiBaseOutro(e.target.value)}
+                  autoComplete="off"
+                  className="font-mono text-xs"
+                />
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="zapiInstanceId">ID do número (phone_number_id)</Label>
               <Input
                 id="zapiInstanceId"
                 placeholder="ID do número (ex: 123456789012345)"
@@ -1094,12 +1126,26 @@ export function IntegracoesForm({ initial }: Props) {
                 autoComplete="off"
               />
               <p className="text-xs text-gray-400">
-                ID do número conectado no painel da Datafy.
+                ID do número conectado no painel {nomeProvedor}.
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="zapiToken">Token da Datafy</Label>
+              <Label htmlFor="waWabaId">ID da conta (waba_id)</Label>
+              <Input
+                id="waWabaId"
+                placeholder="ex: 1855698158740413"
+                value={waWabaId}
+                onChange={(e) => setWaWabaId(e.target.value)}
+                autoComplete="off"
+              />
+              <p className="text-xs text-gray-400">
+                Usado para cadastrar e consultar os modelos de mensagem (lembrete de boleto).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="zapiToken">Token ({nomeProvedor})</Label>
               <div className="relative">
                 <Input
                   id="zapiToken"
@@ -1130,7 +1176,8 @@ export function IntegracoesForm({ initial }: Props) {
               </p>
               <p className="text-xs text-gray-500">
                 Para que as mensagens que os clientes enviam apareçam no CRM, cadastre a
-                URL abaixo como <span className="font-medium">webhook</span> no painel da Datafy.
+                URL abaixo como <span className="font-medium">webhook</span> no painel {nomeProvedor}
+                {waProvedor === "funiux" && <> (Conexões → Destino → &quot;Outro sistema&quot;)</>}.
               </p>
 
               <div className="space-y-1.5">
@@ -1154,12 +1201,12 @@ export function IntegracoesForm({ initial }: Props) {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="datafyWebhookSecret">Segredo do webhook (opcional)</Label>
+                <Label htmlFor="datafyWebhookSecret">Chave de assinatura do webhook (whsec)</Label>
                 <div className="relative">
                   <Input
                     id="datafyWebhookSecret"
                     type={showWebhookSecret ? "text" : "password"}
-                    placeholder="whsec_... (gerado no painel Datafy)"
+                    placeholder="whsec_..."
                     value={datafyWebhookSecret}
                     onChange={(e) => setDatafyWebhookSecret(e.target.value)}
                     autoComplete="off"
@@ -1174,8 +1221,8 @@ export function IntegracoesForm({ initial }: Props) {
                   </button>
                 </div>
                 <p className="text-xs text-gray-400">
-                  Se a Datafy fornecer um segredo de assinatura, cole aqui para validar a
-                  origem das mensagens. Deixe em branco se não usar.
+                  Com a chave preenchida, o sistema recusa mensagens que não vieram do
+                  provedor. Recomendado.
                 </p>
               </div>
             </div>
@@ -1201,7 +1248,7 @@ export function IntegracoesForm({ initial }: Props) {
 
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={loadingZapi}>
-                {loadingZapi ? "Salvando..." : "Salvar Datafy"}
+                {loadingZapi ? "Salvando..." : "Salvar WhatsApp"}
               </Button>
               {zapiConfigured && (
                 <Button

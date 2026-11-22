@@ -861,7 +861,7 @@ function CardPanel({
               <MessageCircle className="mb-2 h-10 w-10 text-gray-300" />
               {!zapiConfigured ? (
                 <p className="max-w-xs text-sm text-gray-500">
-                  Conecte o WhatsApp (Datafy) em Configurações → Integrações para conversar por aqui.
+                  Conecte o WhatsApp em Configurações → Integrações para conversar por aqui.
                 </p>
               ) : (
                 <p className="max-w-xs text-sm text-gray-500">

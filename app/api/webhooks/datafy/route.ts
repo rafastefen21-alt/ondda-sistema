@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { recordInbound, updateOutboundStatus } from "@/lib/wa-inbox";
+import { ensureConversation, recordInbound, recordOutbound, updateOutboundStatus } from "@/lib/wa-inbox";
 import { processarConversaAna } from "@/lib/ia/ana-whatsapp";
 
 export const runtime = "nodejs";
@@ -9,12 +9,18 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Webhook de recebimento do WhatsApp via Datafy (drop-in da Meta Cloud API).
- * As mensagens recebidas dos clientes entram no CRM como conversas/cards.
+ * Webhook de recebimento do WhatsApp (corpo original da Meta Cloud API),
+ * vindo da FUNIUX ou da Datafy. As mensagens recebidas dos clientes entram no
+ * CRM como conversas/cards.
  *
- * Cadastre a URL deste endpoint no painel da Datafy:
- *   https://SEU_DOMINIO/api/webhooks/datafy
+ * URL para cadastrar no painel do provedor:
+ *   https://SEU_DOMINIO/api/webhooks/whatsapp   (mesmo handler de /api/webhooks/datafy)
+ *
+ * Responde 200 rápido (a FUNIUX exige em até 8 s); a IA roda depois, em `after`.
  */
+
+/** Autor gravado nas mensagens que a equipe manda pelo app do celular (coexistência). */
+const AUTOR_CELULAR = "Equipe (celular)";
 
 // A Datafy/Meta faz um GET de verificação ao cadastrar a URL (hub.challenge).
 export async function GET(req: NextRequest) {
@@ -37,7 +43,7 @@ function safeEqualHex(a: string, b: string): boolean {
 
 /**
  * Valida a assinatura HMAC-SHA256. Aceita dois formatos:
- *  - Meta:   HMAC(secret, corpoCru)                → header x-hub-signature-256: sha256=...
+ *  - Meta/FUNIUX: HMAC(secret, corpoCru)           → header x-hub-signature-256 / x-funiux-signature: sha256=...
  *  - Datafy: HMAC(secret, `${timestamp}.${corpo}`) → header x-datafy-signature-256
  */
 function verifySignature(
@@ -100,8 +106,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: "bad_json" });
   }
 
+  // POST de teste que a FUNIUX manda ao aplicar a URL do webhook.
+  if (payload?.object === "funiux_test") return NextResponse.json({ status: "ok" });
+
   const signature =
-    req.headers.get("x-datafy-signature-256") ?? req.headers.get("x-hub-signature-256");
+    req.headers.get("x-funiux-signature") ??
+    req.headers.get("x-datafy-signature-256") ??
+    req.headers.get("x-hub-signature-256");
   const dfTimestamp = req.headers.get("x-datafy-timestamp");
 
   const entries = Array.isArray(payload?.entry) ? (payload.entry as Record<string, unknown>[]) : [];
@@ -157,13 +168,39 @@ export async function POST(req: NextRequest) {
             timestamp: Number.isFinite(ts) ? ts : undefined,
             referral: (m?.referral as Record<string, unknown> | undefined) ?? null,
           });
-          // Atendente de IA: responde depois de devolver o 200 à Datafy,
+          // Atendente de IA: responde depois de devolver o 200 ao provedor,
           // esperando alguns segundos para juntar mensagens seguidas.
           if (gravada) {
             after(() => processarConversaAna(gravada.conversationId, gravada.messageId));
           }
         } catch (err) {
-          console.error("[datafy webhook] erro ao gravar mensagem recebida:", err);
+          console.error("[wa webhook] erro ao gravar mensagem recebida:", err);
+        }
+      }
+
+      // Mensagens que a equipe mandou pelo app do celular (número em coexistência).
+      // Gravadas como saída com autor humano: isso também pausa a IA na conversa.
+      const echoes = Array.isArray(value.message_echoes) ? (value.message_echoes as Record<string, unknown>[]) : [];
+      for (const e of echoes) {
+        const to = e?.to as string | undefined;
+        if (!to) continue;
+        const body = extractBody(e);
+        if (body == null) continue;
+        const waId = e?.id ? String(e.id) : undefined;
+        try {
+          if (waId) {
+            const dup = await prisma.waMessage.findFirst({ where: { waMessageId: waId }, select: { id: true } });
+            if (dup) continue;
+          }
+          const convo = await ensureConversation(tenant.id, String(to));
+          await recordOutbound(convo.id, {
+            body,
+            waMessageId: waId,
+            authorName: AUTOR_CELULAR,
+            type: typeof e?.type === "string" ? e.type : "text",
+          });
+        } catch (err) {
+          console.error("[wa webhook] erro ao gravar mensagem enviada pelo celular:", err);
         }
       }
 
@@ -176,7 +213,7 @@ export async function POST(req: NextRequest) {
           try {
             await updateOutboundStatus(String(id), String(status));
           } catch (err) {
-            console.error("[datafy webhook] erro ao atualizar status:", err);
+            console.error("[wa webhook] erro ao atualizar status:", err);
           }
         }
       }

@@ -1,24 +1,46 @@
 /**
- * WhatsApp via Datafy API — https://app.datafyapi.com.br/docs
+ * WhatsApp via gateway compatível com a API oficial da Meta (Cloud API).
  *
- * A Datafy é um "drop-in" da API oficial do WhatsApp (Meta Cloud API):
- *   base  https://cloud.datafyapi.com.br/v1/
- *   auth  Authorization: Bearer sk_live_xxx   (sempre no header)
+ * Os corpos das requisições são os mesmos da Meta; muda só a base da URL e o
+ * token (Authorization: Bearer sk_live_...). Provedores suportados:
+ *   FUNIUX  https://slxzamfotpbmgsdgiodm.supabase.co/functions/v1/wa-api
+ *   Datafy  https://cloud.datafyapi.com.br/v1   (padrão quando a base está vazia)
  *
  * As funções/nomes são mantidos (zapiSendText, etc.) para não quebrar os
  * pontos que já disparam WhatsApp. A config reaproveita os campos do tenant:
- *   instanceId → Phone Number ID (ID do número no painel Datafy)
- *   token      → token da Datafy (sk_live_...)
+ *   instanceId → phone_number_id (ID do número)
+ *   token      → sk_live_... do provedor
+ *   baseUrl    → Tenant.waApiBase
  */
 
-const DATAFY_BASE = "https://cloud.datafyapi.com.br/v1";
+export const DATAFY_BASE = "https://cloud.datafyapi.com.br/v1";
+export const FUNIUX_BASE = "https://slxzamfotpbmgsdgiodm.supabase.co/functions/v1/wa-api";
 
 export interface ZApiConfig {
-  /** Phone Number ID do número no painel Datafy. */
+  /** phone_number_id do número. */
   instanceId: string;
-  /** Token da Datafy (sk_live_...). */
+  /** Token do provedor (sk_live_...). */
   token: string;
+  /** Base da API (sem barra no fim). Vazio = Datafy. */
+  baseUrl?: string | null;
 }
+
+/** Base da API sem barra final. */
+export function waApiBase(cfg: { baseUrl?: string | null }): string {
+  const b = (cfg.baseUrl ?? "").trim().replace(/\/+$/, "");
+  return b || DATAFY_BASE;
+}
+
+/** Monta a config de WhatsApp a partir dos campos do tenant (null se faltar algo). */
+export function waConfigDoTenant(t: {
+  zapiInstanceId?: string | null; zapiToken?: string | null; waApiBase?: string | null;
+}): ZApiConfig | null {
+  if (!t.zapiInstanceId || !t.zapiToken) return null;
+  return { instanceId: t.zapiInstanceId, token: t.zapiToken, baseUrl: t.waApiBase ?? null };
+}
+
+/** Campos do tenant necessários para enviar WhatsApp (para usar em `select`). */
+export const WA_TENANT_SELECT = { zapiInstanceId: true, zapiToken: true, waApiBase: true } as const;
 
 export interface SendTextResult {
   phone: string;
@@ -50,31 +72,48 @@ function authHeaders(cfg: ZApiConfig): Record<string, string> {
 }
 
 /**
- * Testa se o número Datafy está acessível (consulta os dados do número).
- * Retorna { connected: true } se a API responder OK.
+ * Testa se o token e o número respondem no provedor.
+ *  - Datafy: consulta os dados do número (GET /{phone_number_id}).
+ *  - FUNIUX / outros: lista os modelos da conta (GET /{waba_id}/message_templates),
+ *    que é a rota documentada pela FUNIUX para leitura.
  */
-export async function zapiTestConnection(cfg: ZApiConfig): Promise<{ connected: boolean; status?: string }> {
+export async function zapiTestConnection(
+  cfg: ZApiConfig,
+  wabaId?: string | null,
+): Promise<{ connected: boolean; status?: string }> {
   if (!cfg.instanceId || !cfg.token) {
-    throw new Error("Configure o Phone Number ID e o Token da Datafy.");
+    throw new Error("Configure o ID do número e o token do WhatsApp.");
   }
-  const res = await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}`, {
-    method: "GET",
-    headers: authHeaders(cfg),
-  });
+  const base = waApiBase(cfg);
+  const usarModelos = base !== DATAFY_BASE && !!wabaId;
+  const url = usarModelos
+    ? `${base}/${encodeURIComponent(wabaId!)}/message_templates?fields=name,status&limit=100`
+    : `${base}/${encodeURIComponent(cfg.instanceId)}`;
+  const res = await fetch(url, { method: "GET", headers: authHeaders(cfg) });
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Datafy status ${res.status}: ${text.slice(0, 200)}`);
+    const dica =
+      res.status === 401 ? " (token ausente ou inválido)"
+      : res.status === 403 ? " (o token não pertence a este número/conta)"
+      : res.status === 409 ? " (conexão desconectada no provedor)"
+      : res.status === 402 ? " (assinatura inativa no provedor)" : "";
+    throw new Error(`WhatsApp API status ${res.status}${dica}: ${text.slice(0, 200)}`);
   }
 
   const data = await res.json().catch(() => ({}));
+  if (usarModelos) {
+    const lista: Array<{ status?: string }> = Array.isArray(data?.data) ? data.data : [];
+    const aprovados = lista.filter((t) => t.status === "APPROVED").length;
+    return { connected: true, status: `${lista.length} modelo(s) na conta, ${aprovados} aprovado(s)` };
+  }
   // Na Cloud API não há "connected" — se respondeu OK com os dados do número, está ativo.
   const numero = data?.display_phone_number ?? data?.verified_name ?? undefined;
   return { connected: true, status: numero };
 }
 
 /**
- * Envia uma mensagem de texto para um número via Datafy (Meta Cloud API).
+ * Envia uma mensagem de texto (Meta Cloud API).
  */
 export async function zapiSendText(
   cfg: ZApiConfig,
@@ -87,11 +126,11 @@ export async function zapiSendText(
     return { phone, success: false, error: "Número de telefone inválido" };
   }
   if (!cfg.instanceId || !cfg.token) {
-    return { phone, success: false, error: "WhatsApp (Datafy) não configurado" };
+    return { phone, success: false, error: "WhatsApp não configurado" };
   }
 
   try {
-    const res = await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}/messages`, {
+    const res = await fetch(`${waApiBase(cfg)}/${encodeURIComponent(cfg.instanceId)}/messages`, {
       method: "POST",
       headers: authHeaders(cfg),
       body: JSON.stringify({
@@ -145,14 +184,14 @@ export async function zapiSendTemplate(
     return { phone, success: false, error: "Número de telefone inválido" };
   }
   if (!cfg.instanceId || !cfg.token) {
-    return { phone, success: false, error: "WhatsApp (Datafy) não configurado" };
+    return { phone, success: false, error: "WhatsApp não configurado" };
   }
   if (!template.name) {
     return { phone, success: false, error: "Nome do modelo não informado" };
   }
 
   try {
-    const res = await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}/messages`, {
+    const res = await fetch(`${waApiBase(cfg)}/${encodeURIComponent(cfg.instanceId)}/messages`, {
       method: "POST",
       headers: authHeaders(cfg),
       body: JSON.stringify({
@@ -199,9 +238,9 @@ export async function zapiSendDocument(
 ): Promise<SendTextResult> {
   const formatted = formatPhone(phone);
   if (!isValidPhone(formatted)) return { phone, success: false, error: "Número de telefone inválido" };
-  if (!cfg.instanceId || !cfg.token) return { phone, success: false, error: "WhatsApp (Datafy) não configurado" };
+  if (!cfg.instanceId || !cfg.token) return { phone, success: false, error: "WhatsApp não configurado" };
   try {
-    const res = await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}/messages`, {
+    const res = await fetch(`${waApiBase(cfg)}/${encodeURIComponent(cfg.instanceId)}/messages`, {
       method: "POST",
       headers: authHeaders(cfg),
       body: JSON.stringify({
@@ -233,7 +272,7 @@ export async function zapiSendDocument(
 export async function zapiTyping(cfg: ZApiConfig, waMessageId: string): Promise<void> {
   if (!cfg.instanceId || !cfg.token || !waMessageId) return;
   try {
-    await fetch(`${DATAFY_BASE}/${encodeURIComponent(cfg.instanceId)}/messages`, {
+    await fetch(`${waApiBase(cfg)}/${encodeURIComponent(cfg.instanceId)}/messages`, {
       method: "POST",
       headers: authHeaders(cfg),
       body: JSON.stringify({
