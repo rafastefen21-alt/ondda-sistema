@@ -26,6 +26,7 @@ async function carregarConversa(conversationId: string) {
     where: { id: conversationId },
     include: {
       tenant: { select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, iaAtendimento: true } },
+      crmCard: { select: { createdAt: true } },
     },
   });
 }
@@ -41,7 +42,16 @@ async function ultimaMensagem(conversationId: string, direction?: "IN") {
 async function podeResponder(c: Conversa, cfg: IaAtendimentoConfig): Promise<string | null> {
   if (!cfg.ativo) return "ia desativada";
   if (!c.tenant.zapiInstanceId || !c.tenant.zapiToken) return "whatsapp não configurado";
-  if (cfg.publico === "leads" && c.clientId) return "cliente cadastrado";
+  if (cfg.publico !== "todos" && c.clientId) return "cliente cadastrado";
+  if (cfg.publico === "novos") {
+    // Número novo = a primeira conversa dele começou depois que a IA foi ligada
+    // e ele não estava no CRM antes disso (card criado junto com a conversa).
+    const desde = cfg.ativadoEm ? new Date(cfg.ativadoEm) : null;
+    if (!desde || c.createdAt < desde) return "número já conhecido (conversa anterior à ativação)";
+    if (c.crmCard && c.crmCard.createdAt.getTime() < c.createdAt.getTime() - 60_000) {
+      return "número já estava no CRM";
+    }
+  }
   if (c.iaPausadaAte && c.iaPausadaAte > new Date()) return "pausada";
   if (cfg.pausaAposHumanoHoras > 0) {
     const humano = await prisma.waMessage.findFirst({

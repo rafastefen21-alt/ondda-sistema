@@ -10,10 +10,14 @@ export interface IaAtendimentoConfig {
   ativo: boolean;
   nome: string;
   /**
-   * "leads": responde só quem NÃO é cliente cadastrado (novos contatos, anúncios).
+   * "novos": só números que nunca falaram com a empresa — primeira conversa
+   *          começou depois que a IA foi ativada, não é cliente e não estava no CRM.
+   * "leads": qualquer contato que NÃO é cliente cadastrado.
    * "todos": responde qualquer conversa.
    */
-  publico: "leads" | "todos";
+  publico: "novos" | "leads" | "todos";
+  /** Quando a IA foi ativada (ISO). Conversas iniciadas antes disso não são "novas". */
+  ativadoEm?: string;
   /** Depois que alguém da equipe responde pelo CRM, a Ana fica em silêncio por este tempo. */
   pausaAposHumanoHoras: number;
   /** Espera mínima (segundos) após a última mensagem do cliente antes de responder. */
@@ -25,7 +29,7 @@ export interface IaAtendimentoConfig {
 export const DEFAULT_IA_ATENDIMENTO: IaAtendimentoConfig = {
   ativo: false,
   nome: "Ana",
-  publico: "leads",
+  publico: "novos",
   pausaAposHumanoHoras: 12,
   esperaSegundos: 4,
   catalogoUrl: "",
@@ -36,7 +40,8 @@ export function mergeIaAtendimento(saved: unknown): IaAtendimentoConfig {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<IaAtendimentoConfig>;
   const c = { ...DEFAULT_IA_ATENDIMENTO, ...s };
   c.nome = (c.nome || "Ana").trim().slice(0, 30) || "Ana";
-  c.publico = c.publico === "todos" ? "todos" : "leads";
+  c.publico = c.publico === "todos" || c.publico === "leads" ? c.publico : "novos";
+  c.ativadoEm = c.ativadoEm && !Number.isNaN(Date.parse(c.ativadoEm)) ? c.ativadoEm : undefined;
   c.pausaAposHumanoHoras = Math.min(168, Math.max(0, Number(c.pausaAposHumanoHoras) || 0));
   // Nunca menos de 3 s: o cliente costuma mandar várias mensagens seguidas.
   c.esperaSegundos = Math.min(20, Math.max(3, Number(c.esperaSegundos) || 4));

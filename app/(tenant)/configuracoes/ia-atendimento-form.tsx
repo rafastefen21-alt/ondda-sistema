@@ -117,10 +117,20 @@ export function IaAtendimentoForm({
           <div className="space-y-1.5">
             <Label htmlFor="iaPublico">Quem ela atende</Label>
             <select id="iaPublico" className={selectClass} value={cfg.publico}
-              onChange={(e) => set("publico", e.target.value === "todos" ? "todos" : "leads")}>
-              <option value="leads">Só novos contatos (não cadastrados como cliente)</option>
+              onChange={(e) => set("publico", e.target.value as IaAtendimentoConfig["publico"])}>
+              <option value="novos">Só números novos (nunca falaram com a empresa)</option>
+              <option value="leads">Qualquer contato que não é cliente</option>
               <option value="todos">Todos os contatos</option>
             </select>
+            {cfg.publico === "novos" && (
+              <p className="text-xs text-gray-400">
+                Atende só quem mandar a primeira mensagem depois que ela for ativada
+                {cfg.ativo && cfg.ativadoEm
+                  ? ` (desde ${new Date(cfg.ativadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })})`
+                  : ""}
+                . Clientes e contatos antigos continuam com a equipe.
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="iaPausa">Silêncio depois que a equipe responde (horas)</Label>

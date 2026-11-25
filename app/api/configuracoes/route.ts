@@ -58,6 +58,20 @@ const schema = z.object({
   iaAtendimento:    z.record(z.string(), z.unknown()).optional(),
 });
 
+/**
+ * Normaliza a config da IA e carimba `ativadoEm` quando ela é ligada
+ * (desligada → ligada). No modo "novos", só conversas iniciadas depois disso
+ * são atendidas.
+ */
+async function iaComAtivacao(tenantId: string, recebido: unknown) {
+  const nova = mergeIaAtendimento(recebido);
+  const atual = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { iaAtendimento: true } });
+  const antes = mergeIaAtendimento(atual?.iaAtendimento);
+  if (!nova.ativo) nova.ativadoEm = antes.ativadoEm;
+  else nova.ativadoEm = antes.ativo && antes.ativadoEm ? antes.ativadoEm : new Date().toISOString();
+  return nova;
+}
+
 export async function PATCH(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.tenantId) {
@@ -123,7 +137,7 @@ export async function PATCH(req: NextRequest) {
       ...(d.itauJurosMesPct  !== undefined ? { itauJurosMesPct:  d.itauJurosMesPct } : {}),
       ...(d.itauDiasCarencia !== undefined ? { itauDiasCarencia: d.itauDiasCarencia } : {}),
       ...(d.iaAtendimento !== undefined
-        ? { iaAtendimento: mergeIaAtendimento(d.iaAtendimento) as unknown as Prisma.InputJsonValue }
+        ? { iaAtendimento: (await iaComAtivacao(session.user.tenantId, d.iaAtendimento)) as unknown as Prisma.InputJsonValue }
         : {}),
       ...(d.notificacoes !== undefined
         ? { notificacoes: d.notificacoes != null ? (d.notificacoes as Prisma.InputJsonValue) : Prisma.DbNull }
