@@ -15,6 +15,7 @@ import { MercadoPagoConfig, Preference } from "mercadopago";
 import { sendCobrancaEmail, sendBoletoEmail } from "@/lib/email";
 import { mergeNotificacoes, renderNotifMessage } from "@/lib/notificacoes";
 import { zapiSendText } from "@/lib/zapi";
+import { enviarBoletoWhatsapp } from "@/lib/boleto-whatsapp";
 import { emitirBoleto, proximoNossoNumero, baixarBoleto, carregarCredenciaisItau, consultarBoleto } from "@/lib/itau";
 import { renderBoletoPdfById } from "@/lib/boleto-pdf";
 import { autoEmitirNfe, aguardarAutorizacaoNfe } from "@/lib/nfe-service";
@@ -200,7 +201,6 @@ export async function emitirBoletoPagamento(
   if (opts.notificar && boleto.linhaDigitavel) {
     const notif = mergeNotificacoes(tenant.notificacoes);
     const clientName = client.nomeFantasia ?? client.name ?? client.email;
-    const shortId = payment.orderId.slice(-8).toUpperCase();
     const recipients = [...new Set(
       [client.decisorEmail, client.email].filter(Boolean) as string[],
     )];
@@ -221,11 +221,10 @@ export async function emitirBoletoPagamento(
     }
 
     if (notif.whatsapp.cobrancaGerada && tenant.zapiInstanceId && tenant.zapiToken && phone) {
-      const msg = renderNotifMessage(notif.mensagens.cobrancaGerada, {
-        nome: clientName, pedido: shortId, valor: fmtBrl(total),
-      }) + `\n\nBoleto (linha digitável):\n${boleto.linhaDigitavel}`;
-      const r = await zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase }, phone, msg);
-      waOk = r.success;
+      waOk = await enviarBoletoWhatsapp({
+        tenantId, tenant, phone, clientName, orderId: payment.orderId,
+        total, dueDate, linhaDigitavel: boleto.linhaDigitavel,
+      });
     }
 
     if (emailOk || waOk) {
@@ -447,6 +446,7 @@ export async function reenviarBoletoPagamento(
     where: { id: tenantId },
     select: {
       name: true, emailRemetente: true, zapiInstanceId: true, zapiToken: true, waApiBase: true,
+      notificacoes: true,
     },
   });
   if (!tenant) throw new Error("Distribuidora não encontrada.");
@@ -476,12 +476,10 @@ export async function reenviarBoletoPagamento(
 
   // WhatsApp com a linha digitável
   if (tenant.zapiInstanceId && tenant.zapiToken && phone) {
-    const shortId = payment.orderId.slice(-8).toUpperCase();
-    const msg =
-      `Olá, ${clientName}! Segue o boleto do pedido #${shortId} — ${fmtBrl(total)}.\n\n` +
-      `Linha digitável:\n${payment.linhaDigitavel}`;
-    const r = await zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase }, phone, msg);
-    whatsapp = r.success;
+    whatsapp = await enviarBoletoWhatsapp({
+      tenantId, tenant, phone, clientName, orderId: payment.orderId,
+      total, dueDate: payment.dueDate, linhaDigitavel: payment.linhaDigitavel,
+    });
   }
 
   if (!email && !whatsapp) {
@@ -641,9 +639,10 @@ export async function autoGerarCobranca(orderId: string, tenantId: string): Prom
         );
       }
       if (notif.whatsapp.cobrancaGerada && tenant.zapiInstanceId && tenant.zapiToken && phone) {
-        const msg = renderNotifMessage(notif.mensagens.cobrancaGerada, {
+        const abertura = renderNotifMessage(notif.mensagens.cobrancaGerada, {
           nome: clientName, pedido: shortId, valor: fmtBrl(total),
-        });
+        }).replace(" O link foi enviado por e-mail.", "");
+        const msg = `${abertura}\n\nLink para pagamento:\n${checkoutUrl}`;
         zapiSendText({ instanceId: tenant.zapiInstanceId, token: tenant.zapiToken, baseUrl: tenant.waApiBase }, phone, msg)
           .catch((e) => console.error("[COBRANCA-AUTO] WA error:", e));
       }
