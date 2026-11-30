@@ -60,6 +60,43 @@ function anthropic(): Anthropic {
   return cliente;
 }
 
+/**
+ * Escreve o follow-up de quem não comprou. Devolve null quando a Ana acha que
+ * não deve mandar. Não tem ferramentas: só escreve uma mensagem curta.
+ */
+export async function escreverFollowUp(opts: {
+  nome: string; empresa: string; lojaUrl: string; nomePerfil: string | null;
+  historico: Anthropic.Beta.BetaMessageParam[];
+}): Promise<string | null> {
+  if (!opts.historico.length) return null;
+  const r = await anthropic().beta.messages.create({
+    model: ANA_MODELO,
+    max_tokens: 4000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low" },
+    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa, opts.lojaUrl) }],
+    messages: [...opts.historico, {
+      role: "user",
+      content:
+        "[Nota interna do sistema, não é mensagem do cliente] Passou quase um dia e esta pessoa não fez pedido na loja. " +
+        "Escreva UMA mensagem de retomada, com no máximo duas frases curtas, ligada ao que ela queria nesta conversa. " +
+        "Se ela demonstrou vontade de comprar, inclua o link da loja. Sem cobrança, sem pressão, sem inventar desconto, " +
+        "prazo ou estoque, sem dizer que o sistema avisou. " +
+        `Nome no perfil: ${opts.nomePerfil ?? "não informado"} (use só se parecer nome de pessoa). ` +
+        "Responda exatamente NAO_ENVIAR, e nada mais, se: ela recusou, disse que não tem interesse ou pediu para parar; " +
+        "encerrou a conversa sem intenção de compra; fica fora de São Paulo; não quer chegar ao pedido mínimo; " +
+        "está oferecendo serviço, vaga ou tratando de outro assunto; reclamou de algo; ou mandou só mensagem de corrente ou saudação.",
+    }],
+  });
+  if (r.stop_reason !== "end_turn") return null;
+  const texto = r.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+    .map((b) => b.text).join("\n").replace(/\*\*(.+?)\*\*/g, "$1").trim();
+  if (!texto || texto.length > 500 || /NAO_ENVIAR|nota interna|\[/i.test(texto)) return null;
+  return texto;
+}
+
 export async function responderComoAna(opts: {
   nome: string;
   empresa: string;

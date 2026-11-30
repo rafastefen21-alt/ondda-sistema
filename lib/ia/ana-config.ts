@@ -22,6 +22,10 @@ export interface IaAtendimentoConfig {
   esperaSegundos: number;
   catalogoUrl: string;
   tabelaUrl: string;
+  /** Uma mensagem, de 20 a 23 h depois, para quem não comprou. */
+  followUpAtivo: boolean;
+  /** Quando o follow-up foi ligado (ISO). Conversas anteriores não recebem. */
+  followUpDesde?: string;
 }
 
 export const DEFAULT_IA_ATENDIMENTO: IaAtendimentoConfig = {
@@ -31,6 +35,7 @@ export const DEFAULT_IA_ATENDIMENTO: IaAtendimentoConfig = {
   esperaSegundos: 4,
   catalogoUrl: "",
   tabelaUrl: "",
+  followUpAtivo: false,
 };
 
 export function mergeIaAtendimento(saved: unknown): IaAtendimentoConfig {
@@ -46,5 +51,7 @@ export function mergeIaAtendimento(saved: unknown): IaAtendimentoConfig {
   c.catalogoUrl = String(c.catalogoUrl ?? "").trim();
   c.tabelaUrl = String(c.tabelaUrl ?? "").trim();
   c.ativo = !!c.ativo;
+  c.followUpAtivo = !!c.followUpAtivo;
+  c.followUpDesde = c.followUpDesde && !Number.isNaN(Date.parse(c.followUpDesde)) ? c.followUpDesde : undefined;
   return c;
 }

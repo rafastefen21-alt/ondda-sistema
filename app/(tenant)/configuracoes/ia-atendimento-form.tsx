@@ -109,6 +109,17 @@ export function IaAtendimentoForm({
           <span className="text-sm font-medium text-gray-800">Ativar atendimento automático no WhatsApp</span>
         </label>
 
+        <label className="flex cursor-pointer items-start gap-3">
+          <input type="checkbox" checked={cfg.followUpAtivo} onChange={(e) => set("followUpAtivo", e.target.checked)} className="mt-0.5 h-4 w-4" />
+          <span className="text-sm text-gray-800">
+            <span className="font-medium">Follow-up de quem não comprou</span>
+            <span className="block text-xs text-gray-500">
+              Uma única mensagem, de 20 a 23 h depois da última do cliente, entre 8h e 20h. Não envia para quem comprou,
+              pediu amostra, foi passado para a equipe ou já falou com alguém de vocês.
+            </span>
+          </span>
+        </label>
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="iaNome">Nome da atendente</Label>

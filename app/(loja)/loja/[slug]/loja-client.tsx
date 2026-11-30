@@ -113,6 +113,10 @@ interface LojaSession {
   customPrices: CustomPrice[];
 }
 
+function codigoDaAna(slug: string): string | undefined {
+  try { return localStorage.getItem(`loja_w_${slug}`) ?? undefined; } catch { return undefined; }
+}
+
 const SESSION_KEY = (slug: string) => `loja_session_${slug}`;
 
 export function LojaClient({
@@ -135,6 +139,14 @@ export function LojaClient({
   const [loginLoading,   setLoginLoading]   = useState(false);
   const [loginError,     setLoginError]     = useState("");
   const [showLoginPass,  setShowLoginPass]  = useState(false);
+
+  // Código do link da Ana (?w=...): guardado para valer mesmo se a pessoa voltar depois.
+  useEffect(() => {
+    try {
+      const w = new URLSearchParams(window.location.search).get("w");
+      if (w && /^[0-9a-f]{16}$/.test(w)) localStorage.setItem(`loja_w_${tenant.slug}`, w);
+    } catch { /* ignora */ }
+  }, [tenant.slug]);
 
   // Carrega sessão salva
   useEffect(() => {
@@ -311,7 +323,7 @@ export function LojaClient({
     const res = await fetch(`/api/loja/${tenant.slug}/pedido`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, w: codigoDaAna(tenant.slug) }),
     });
 
     setLoading(false);

@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { compraPeloLink } from "@/lib/ia/ana-compra";
 
 const itemSchema = z.object({
   productId: z.string(),
@@ -25,6 +26,7 @@ const novoSchema = z.object({
   bairro:      z.string().optional(),
   city:        z.string().optional(),
   state:       z.string().optional(),
+  w:           z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined), // link da Ana
   // Itens opcionais: cliente pode só se cadastrar sem fazer pedido
   items: z.array(itemSchema).default([]),
 });
@@ -37,6 +39,7 @@ const existenteSchema = z.object({
   password: z.string().min(1),
   notes: z.string().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  w: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined),
   items: z.array(itemSchema).min(1),
 });
 
@@ -240,6 +243,15 @@ export async function POST(
       },
     },
   });
+
+  // Pedido feito pelo link que a Ana mandou: liga à conversa e marca a venda.
+  if (data.w) {
+    const codigo = data.w;
+    const total = data.items.reduce((s, item) => s + resolverItem(item).unitPrice * item.quantity, 0);
+    after(() => compraPeloLink(tenant.id, codigo, {
+      pedidoId: order.id, total: Math.round(total * 100) / 100, status: order.status, em: order.createdAt,
+    }));
+  }
 
   return NextResponse.json({ orderId: order.id }, { status: 201 });
 }

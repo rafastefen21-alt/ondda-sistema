@@ -70,6 +70,8 @@ async function iaComAtivacao(tenantId: string, recebido: unknown) {
   const antes = mergeIaAtendimento(atual?.iaAtendimento);
   if (!nova.ativo) nova.ativadoEm = antes.ativadoEm;
   else nova.ativadoEm = antes.ativo && antes.ativadoEm ? antes.ativadoEm : new Date().toISOString();
+  if (!nova.followUpAtivo) nova.followUpDesde = undefined;
+  else nova.followUpDesde = antes.followUpAtivo && antes.followUpDesde ? antes.followUpDesde : new Date().toISOString();
   return nova;
 }
 

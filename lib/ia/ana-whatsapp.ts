@@ -12,6 +12,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
 import { recordOutbound } from "@/lib/wa-inbox";
 import { zapiSendDocument, zapiSendText, zapiTyping } from "@/lib/zapi";
+import { variantesTelefone } from "@/lib/telefone";
+import { moverNoFunil, type PassoFunil } from "@/lib/funil-funiux";
+import { buscarCompra, codigoLoja, linkComCodigo, registrarCompra, type Compra } from "@/lib/ia/ana-compra";
 import { ANA_AUTOR, mergeIaAtendimento, type IaAtendimentoConfig } from "@/lib/ia/ana-config";
 import { lojaUrl, responderComoAna, type DadosAmostra } from "@/lib/ia/ana";
 
@@ -31,13 +34,6 @@ class NovaMensagem extends Error {}
 // Orçamento da invocação (a função morre em 60 s).
 const INTERROMPE_ATE_MS = 28_000; // depois disso termina de falar mesmo com mensagem nova
 const NOVA_RODADA_ATE_MS = 36_000;
-
-/** O mesmo celular brasileiro com e sem o nono dígito (a Meta usa os dois formatos). */
-export function variantesTelefone(phone: string): string[] {
-  const m = phone.match(/^55(\d{2})(9?)(\d{8})$/);
-  if (!m) return [phone];
-  return [...new Set([phone, `55${m[1]}9${m[3]}`, `55${m[1]}${m[3]}`])];
-}
 
 /**
  * Alguém da equipe já escreveu para este número (celular, chat da FUNIUX ou
@@ -114,7 +110,7 @@ export function montarHistorico(
   return turnos.map((t) => ({ role: t.role, content: t.partes.join("\n") }));
 }
 
-function contextoAtendimento(c: Conversa, msgs: Array<{ body: string; direction: string }>): string {
+function contextoAtendimento(c: Conversa, msgs: Array<{ body: string; direction: string }>, compra: Compra | null): string {
   const agora = new Date().toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit",
     year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -132,6 +128,11 @@ function contextoAtendimento(c: Conversa, msgs: Array<{ body: string; direction:
     `Catálogo já enviado nesta conversa: ${enviados.some((b) => b.startsWith("[Catálogo")) ? "sim" : "não"}.`,
     `Tabela de preços já enviada: ${enviados.some((b) => b.startsWith("[Tabela")) ? "sim" : "não"}.`,
     `Pedido de amostra já registrado: ${c.amostraSolicitadaEm ? "sim" : "não"}.`,
+    compra
+      ? `Esta pessoa JÁ FEZ PEDIDO na loja: #${compra.pedidoId.slice(-8).toUpperCase()}, ` +
+        `${compra.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}` +
+        `${compra.status === "PENDENTE_APROVACAO" ? ", aguardando a equipe confirmar" : ""}. Não ofereça o link de novo, a menos que ela queira outro pedido.`
+      : "Pedido na loja desde o início desta conversa: nenhum encontrado.",
   ].filter(Boolean).join("\n");
 }
 
@@ -175,6 +176,18 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
   // Depois de passar para a equipe ela precisa terminar o aviso ao cliente.
   let transferiu = false;
   vista(ultimaVista);
+
+  const url = lojaUrl(c.tenant.slug);
+  const compra = await buscarCompra(c.id).catch(() => null);
+  if (compra && !c.compraEm) await registrarCompra(c.id, compra).catch(() => false);
+
+  // Andamento no funil da FUNIUX: aplicado no fim, para não atrasar a conversa.
+  const funil: PassoFunil[] = [];
+  const enviouTexto = (texto: string) => {
+    if (!funil.some((p) => p.acao === "atendendo") && !msgs.some((m) => m.authorName === ANA_AUTOR)) funil.unshift({ acao: "atendendo" });
+    if (texto.includes(url) && !funil.some((p) => p.acao === "link")) funil.push({ acao: "link" });
+  };
+  try {
   const historico = montarHistorico(msgs);
   if (!historico.length) return;
 
@@ -186,10 +199,12 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
     empresa: c.tenant.name.trim(),
     lojaUrl: lojaUrl(c.tenant.slug),
     historico,
-    contexto: contextoAtendimento(c, msgs),
+    contexto: contextoAtendimento(c, msgs, compra),
     acoes: {
       async enviarTexto(baloes) {
-        for (const [i, texto] of baloes.entries()) {
+        for (const [i, original] of baloes.entries()) {
+          const texto = original.includes(url)
+            ? linkComCodigo(original, url, await codigoLoja(c.id).catch(() => null)) : original;
           if (i > 0) {
             await zapiTyping(wa, ultimoIn);
             await sleep(Math.min(3500, 900 + texto.length * 25)); // ritmo de quem digita
@@ -199,6 +214,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
           const r = await zapiSendText(wa, c.phone, texto);
           if (!r.success) throw new Error(`Falha ao enviar texto: ${r.error}`);
           await recordOutbound(c.id, { body: texto, waMessageId: r.zapiMessageId, authorName: ANA_AUTOR });
+          enviouTexto(texto);
         }
       },
       async enviarCatalogo() {
@@ -226,6 +242,11 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
           (d.observacoes ? ` Obs.: ${d.observacoes}` : ""),
           { stage: "ENVIO_AMOSTRA", tab: "NOVOS", leadName: d.estabelecimento },
         );
+        funil.push({ acao: "amostra", tarefa: {
+          titulo: "Enviar amostra",
+          descricao: `${d.estabelecimento} (${d.tipoNegocio})\nRecebe: ${d.responsavel}\nEndereço: ${d.endereco}, ${d.cidade}\n` +
+            `Produtos: ${d.produtos.join(", ")}${d.observacoes ? `\nObs.: ${d.observacoes}` : ""}`,
+        } });
         return "Pedido de amostra registrado. A equipe vai entrar em contato por aqui para combinar o dia da entrega.";
       },
       async chamarAtendente(motivo: string) {
@@ -235,6 +256,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
           data: { iaPausadaAte: new Date(Date.now() + 48 * 3600_000), unreadCount: { increment: 1 } },
         });
         await anotarNoCard(c.crmCardId, `${ANA_AUTOR} passou para a equipe: ${motivo}`);
+        funil.push({ acao: "precisa", tarefa: { titulo: "Ana passou para a equipe", descricao: motivo } });
         return "Equipe avisada e a Ana vai parar de responder este contato. Diga ao cliente, em uma frase, que alguém da equipe continua a conversa por aqui.";
       },
     },
@@ -246,11 +268,15 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
       data: { iaPausadaAte: new Date(Date.now() + 48 * 3600_000) },
     });
     await anotarNoCard(c.crmCardId, `${ANA_AUTOR} não respondeu esta mensagem (recusa do modelo). A equipe precisa assumir.`);
+    funil.push({ acao: "precisa", tarefa: { titulo: "Ana passou para a equipe", descricao: "A Ana não conseguiu responder esta mensagem." } });
   }
   console.log("[ANA] respondeu", {
     conversationId: c.id, baloes: resultado.baloes.length, ferramentas: resultado.ferramentas,
     stop: resultado.stopReason, usage: resultado.usage,
   });
+  } finally {
+    await moverNoFunil(c.id, funil);
+  }
 }
 
 /**

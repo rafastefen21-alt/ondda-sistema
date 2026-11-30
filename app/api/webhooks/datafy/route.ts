@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { ensureConversation, recordInbound, recordOutbound, updateOutboundStatus } from "@/lib/wa-inbox";
 import { processarConversaAna } from "@/lib/ia/ana-whatsapp";
+import { ANA_AUTOR } from "@/lib/ia/ana-config";
+import { moverNoFunil } from "@/lib/funil-funiux";
 
 export const runtime = "nodejs";
 // A resposta da IA roda em `after` (espera + modelo + envio): precisa de folga.
@@ -198,6 +200,11 @@ export async function POST(req: NextRequest) {
             authorName: AUTOR_CELULAR,
             type: typeof e?.type === "string" ? e.type : "text",
           });
+          // Humano assumiu um lead da Ana: o card vai para "Equipe atendendo".
+          const daAna = await prisma.waMessage.findFirst({
+            where: { conversationId: convo.id, authorName: ANA_AUTOR }, select: { id: true },
+          });
+          if (daAna) after(async () => { await moverNoFunil(convo.id, [{ acao: "equipe" }]); });
         } catch (err) {
           console.error("[wa webhook] erro ao gravar mensagem enviada pelo celular:", err);
         }
