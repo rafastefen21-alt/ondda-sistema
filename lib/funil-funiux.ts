@@ -65,7 +65,12 @@ export async function moverNoFunil(conversationId: string, passos: PassoFunil[])
     if (!c?.tenant.zapiToken || !base.endsWith("/wa-api")) return 0; // só conexão FUNIUX
     const url = base.replace(/\/wa-api$/, "/leads-api/mover");
 
-    for (const p of passos) {
+    // Passo com tarefa é o aviso da equipe: ganha uma segunda tentativa (a tarefa não duplica).
+    const fila = passos.map((p) => ({ p, restam: p.tarefa ? 1 : 0 }));
+    while (fila.length) {
+      const item = fila[0];
+      const { p } = item;
+      let repetir = false;
       try {
         const r = await fetch(url, {
           method: "POST",
@@ -74,14 +79,18 @@ export async function moverNoFunil(conversationId: string, passos: PassoFunil[])
           signal: AbortSignal.timeout(6000),
         });
         if (r.ok) aceitos++;
+        else if (item.restam > 0 && r.status >= 500) repetir = true;
         // 404 em "equipe" é o normal: contato que não é lead.
         else if (!(p.acao === "equipe" && r.status === 404)) {
           console.error("[FUNIL] FUNIUX recusou", { conversationId, acao: p.acao, status: r.status });
         }
         await r.body?.cancel();
       } catch (err) {
-        console.error("[FUNIL] falha ao mover", { conversationId, acao: p.acao, erro: (err as Error).message });
+        if (item.restam > 0) repetir = true;
+        console.error("[FUNIL] falha ao mover", { conversationId, acao: p.acao, erro: (err as Error).message, repetir });
       }
+      if (repetir) item.restam--;
+      else fila.shift();
     }
   } catch (err) {
     console.error("[FUNIL] erro inesperado", { conversationId, err });

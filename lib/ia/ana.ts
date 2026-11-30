@@ -65,7 +65,7 @@ function anthropic(): Anthropic {
  * não deve mandar. Não tem ferramentas: só escreve uma mensagem curta.
  */
 export async function escreverFollowUp(opts: {
-  nome: string; empresa: string; lojaUrl: string; nomePerfil: string | null;
+  nome: string; empresa: string; lojaUrl: string; precosCaixa: string; nomePerfil: string | null;
   historico: Anthropic.Beta.BetaMessageParam[];
 }): Promise<string | null> {
   if (!opts.historico.length) return null;
@@ -75,7 +75,7 @@ export async function escreverFollowUp(opts: {
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: { effort: "low" },
-    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa, opts.lojaUrl) }],
+    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa, opts.lojaUrl, opts.precosCaixa) }],
     messages: [...opts.historico, {
       role: "user",
       content:
@@ -101,6 +101,7 @@ export async function responderComoAna(opts: {
   nome: string;
   empresa: string;
   lojaUrl: string;
+  precosCaixa: string;
   /** Histórico em ordem cronológica, já no formato da API (user = cliente, assistant = Ana/equipe). */
   historico: Anthropic.Beta.BetaMessageParam[];
   /** Contexto variável do atendimento (data, nome do contato, origem do anúncio...). */
@@ -173,7 +174,7 @@ export async function responderComoAna(opts: {
     output_config: { effort: "low" },
     // Cache automático do prefixo (instruções + ferramentas + histórico já visto).
     cache_control: { type: "ephemeral" },
-    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa, opts.lojaUrl) }],
+    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa, opts.lojaUrl, opts.precosCaixa) }],
     tools,
     messages: [...opts.historico, { role: "system", content: opts.contexto }],
     max_iterations: 6,

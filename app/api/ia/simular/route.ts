@@ -10,6 +10,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { mergeIaAtendimento } from "@/lib/ia/ana-config";
 import { lojaUrl, responderComoAna } from "@/lib/ia/ana";
+import { precosPorCaixa } from "@/lib/ia/ana-precos";
 import { montarHistorico } from "@/lib/ia/ana-whatsapp";
 
 export const maxDuration = 60;
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest) {
       nome: cfg.nome,
       empresa: (tenant?.name ?? "Casa do Pão").trim(),
       lojaUrl: lojaUrl(tenant?.slug ?? "casa-do-pao-sp"),
+      precosCaixa: await precosPorCaixa(session.user.tenantId),
       historico,
       contexto: [
         `Data e hora agora: ${agora} (horário de São Paulo).`,
@@ -85,7 +87,7 @@ export async function POST(req: NextRequest) {
             tipo: "acao",
             texto: `[Amostra registrada: ${d.estabelecimento} · ${d.tipoNegocio} · ${d.responsavel} · ${d.endereco}, ${d.cidade} · ${d.produtos.join(", ")}${d.observacoes ? ` · ${d.observacoes}` : ""}]`,
           });
-          return "Pedido de amostra registrado. A equipe vai entrar em contato por aqui para combinar o dia da entrega.";
+          return "Pedido de amostra registrado no CRM. Responda ao cliente: \"Tudo certo! Já vou passar para a equipe para combinarmos a melhor forma de entrega da sua amostra.\"";
         },
         async chamarAtendente(motivo) {
           eventos.push({ tipo: "acao", texto: `[Conversa passada para a equipe: ${motivo}]` });

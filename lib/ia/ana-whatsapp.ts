@@ -16,6 +16,7 @@ import { variantesTelefone } from "@/lib/telefone";
 import { moverNoFunil, type PassoFunil } from "@/lib/funil-funiux";
 import { buscarCompra, codigoLoja, linkComCodigo, registrarCompra, type Compra } from "@/lib/ia/ana-compra";
 import { ANA_AUTOR, mergeIaAtendimento, type IaAtendimentoConfig } from "@/lib/ia/ana-config";
+import { precosPorCaixa } from "@/lib/ia/ana-precos";
 import { lojaUrl, responderComoAna, type DadosAmostra } from "@/lib/ia/ana";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -197,7 +198,8 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
   const resultado = await responderComoAna({
     nome: cfg.nome,
     empresa: c.tenant.name.trim(),
-    lojaUrl: lojaUrl(c.tenant.slug),
+    lojaUrl: url,
+    precosCaixa: await precosPorCaixa(c.tenant.id).catch(() => ""),
     historico,
     contexto: contextoAtendimento(c, msgs, compra),
     acoes: {
@@ -247,7 +249,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
           descricao: `${d.estabelecimento} (${d.tipoNegocio})\nRecebe: ${d.responsavel}\nEndereço: ${d.endereco}, ${d.cidade}\n` +
             `Produtos: ${d.produtos.join(", ")}${d.observacoes ? `\nObs.: ${d.observacoes}` : ""}`,
         } });
-        return "Pedido de amostra registrado. A equipe vai entrar em contato por aqui para combinar o dia da entrega.";
+        return "Pedido de amostra registrado no CRM. Responda ao cliente: \"Tudo certo! Já vou passar para a equipe para combinarmos a melhor forma de entrega da sua amostra.\"";
       },
       async chamarAtendente(motivo: string) {
         transferiu = true;

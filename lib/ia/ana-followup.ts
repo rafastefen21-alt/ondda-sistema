@@ -13,6 +13,7 @@ import { variantesTelefone } from "@/lib/telefone";
 import { ANA_AUTOR, mergeIaAtendimento } from "@/lib/ia/ana-config";
 import { escreverFollowUp, lojaUrl } from "@/lib/ia/ana";
 import { humanoAssumiu, montarHistorico } from "@/lib/ia/ana-whatsapp";
+import { precosPorCaixa } from "@/lib/ia/ana-precos";
 import { buscarCompra, codigoLoja, linkComCodigo, registrarCompra } from "@/lib/ia/ana-compra";
 import { moverNoFunil } from "@/lib/funil-funiux";
 
@@ -100,6 +101,7 @@ async function processar(conversationId: string): Promise<string> {
 
     const texto = await escreverFollowUp({
       nome: cfg.nome, empresa: c.tenant.name.trim(), lojaUrl: url,
+      precosCaixa: await precosPorCaixa(c.tenantId).catch(() => ""),
       historico: montarHistorico(c.messages.reverse()),
       nomePerfil: c.contactName,
     });
