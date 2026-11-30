@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
   // Valida sessão
   const session = await auth();
-  if (!session?.user?.tenantId) {
+  if (!session?.user?.tenantId || session.user.role === "CLIENTE") {
     return NextResponse.redirect(`${baseUrl}/login`);
   }
 

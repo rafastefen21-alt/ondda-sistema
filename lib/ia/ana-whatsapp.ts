@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { recordOutbound } from "@/lib/wa-inbox";
 import { zapiSendDocument, zapiSendText, zapiTyping } from "@/lib/zapi";
 import { ANA_AUTOR, mergeIaAtendimento, type IaAtendimentoConfig } from "@/lib/ia/ana-config";
-import { responderComoAna, type DadosAmostra } from "@/lib/ia/ana";
+import { lojaUrl, responderComoAna, type DadosAmostra } from "@/lib/ia/ana";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const TRAVA_MS = 90_000;
@@ -24,6 +24,13 @@ const AUTORES_AUTOMATICOS = [ANA_AUTOR, "Sistema (boleto)"];
 
 /** Um humano entrou na conversa no meio da resposta: a Ana para na hora. */
 class HumanoAssumiu extends Error {}
+
+/** O cliente escreveu no meio da resposta: descarta o resto e responde ao conjunto. */
+class NovaMensagem extends Error {}
+
+// Orçamento da invocação (a função morre em 60 s).
+const INTERROMPE_ATE_MS = 28_000; // depois disso termina de falar mesmo com mensagem nova
+const NOVA_RODADA_ATE_MS = 36_000;
 
 /** O mesmo celular brasileiro com e sem o nono dígito (a Meta usa os dois formatos). */
 export function variantesTelefone(phone: string): string[] {
@@ -55,7 +62,7 @@ async function carregarConversa(conversationId: string) {
   return prisma.waConversation.findUnique({
     where: { id: conversationId },
     include: {
-      tenant: { select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, iaAtendimento: true } },
+      tenant: { select: { id: true, name: true, zapiInstanceId: true, zapiToken: true, waApiBase: true, iaAtendimento: true, slug: true } },
       crmCard: { select: { createdAt: true } },
     },
   });
@@ -138,16 +145,36 @@ async function anotarNoCard(cardId: string | null, linha: string, extra: Record<
   });
 }
 
-/** Uma rodada de resposta: monta histórico, chama a Ana e executa o que ela decidir. */
-async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
+/**
+ * Põe no fim as mensagens do cliente que a Ana ainda não viu. O WhatsApp informa
+ * a hora sem milissegundos: uma pergunta que chega no mesmo segundo de uma
+ * resposta fica gravada ANTES dela e pareceria já respondida.
+ */
+export function naoVistasNoFim<T extends { id: string; direction: string }>(msgs: T[], vistaId: string | null): T[] {
+  const ins = msgs.filter((m) => m.direction === "IN");
+  const i = ins.findIndex((m) => m.id === vistaId);
+  if (i < 0) return msgs;
+  const novas = new Set(ins.slice(i + 1).map((m) => m.id));
+  return [...msgs.filter((m) => !novas.has(m.id)), ...msgs.filter((m) => novas.has(m.id))];
+}
+
+/**
+ * Uma rodada de resposta: monta histórico, chama a Ana e executa o que ela decidir.
+ * `vista(id)` é chamado com a última mensagem do cliente incluída no histórico.
+ */
+async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: string) => void, podeInterromper: () => boolean) {
   const wa = { instanceId: c.tenant.zapiInstanceId!, token: c.tenant.zapiToken!, baseUrl: c.tenant.waApiBase };
   const recentes = await prisma.waMessage.findMany({
     where: { conversationId: c.id },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: HISTORICO_MAX,
-    select: { direction: true, body: true, authorName: true, type: true, waMessageId: true },
+    select: { id: true, direction: true, body: true, authorName: true, type: true, waMessageId: true },
   });
-  const msgs = recentes.reverse();
+  const msgs = naoVistasNoFim(recentes.reverse(), c.iaUltimaInVista);
+  const ultimaVista = [...msgs].reverse().find((m) => m.direction === "IN")?.id ?? "";
+  // Depois de passar para a equipe ela precisa terminar o aviso ao cliente.
+  let transferiu = false;
+  vista(ultimaVista);
   const historico = montarHistorico(msgs);
   if (!historico.length) return;
 
@@ -157,6 +184,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
   const resultado = await responderComoAna({
     nome: cfg.nome,
     empresa: c.tenant.name.trim(),
+    lojaUrl: lojaUrl(c.tenant.slug),
     historico,
     contexto: contextoAtendimento(c, msgs),
     acoes: {
@@ -167,6 +195,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
             await sleep(Math.min(3500, 900 + texto.length * 25)); // ritmo de quem digita
           }
           if (await humanoAssumiu(c.tenant.id, c.phone)) throw new HumanoAssumiu();
+          if (!transferiu && podeInterromper() && (await ultimaMensagem(c.id, "IN"))?.id !== ultimaVista) throw new NovaMensagem();
           const r = await zapiSendText(wa, c.phone, texto);
           if (!r.success) throw new Error(`Falha ao enviar texto: ${r.error}`);
           await recordOutbound(c.id, { body: texto, waMessageId: r.zapiMessageId, authorName: ANA_AUTOR });
@@ -200,6 +229,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
         return "Pedido de amostra registrado. A equipe vai entrar em contato por aqui para combinar o dia da entrega.";
       },
       async chamarAtendente(motivo: string) {
+        transferiu = true;
         await prisma.waConversation.update({
           where: { id: c.id },
           data: { iaPausadaAte: new Date(Date.now() + 48 * 3600_000), unreadCount: { increment: 1 } },
@@ -229,7 +259,8 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
  */
 export async function processarConversaAna(conversationId: string, inboundId?: string): Promise<void> {
   let gatilho = inboundId;
-  for (let rodada = 0; rodada < 3; rodada++) {
+  const inicio = Date.now();
+  for (let rodada = 0; rodada < 6; rodada++) {
     const c0 = await carregarConversa(conversationId);
     if (!c0) return;
     const cfg = mergeIaAtendimento(c0.tenant.iaAtendimento);
@@ -240,11 +271,12 @@ export async function processarConversaAna(conversationId: string, inboundId?: s
     const ultimaIn = await ultimaMensagem(conversationId, "IN");
     if (!ultimaIn) return;
     if (gatilho && ultimaIn.id !== gatilho) return; // chegou mensagem mais nova: a chamada dela responde
-    const ultima = await ultimaMensagem(conversationId);
-    if (ultima?.direction === "OUT") return; // já respondido
 
     const c = await carregarConversa(conversationId);
     if (!c) return;
+    // Já respondida? Vale o que a Ana viu, não a ordem dos horários.
+    if (c.iaUltimaInVista === ultimaIn.id) return;
+    if (!c.iaUltimaInVista && (await ultimaMensagem(conversationId))?.direction === "OUT") return;
     const motivo = await podeResponder(c, cfg);
     if (motivo) {
       if (rodada === 0) console.log("[ANA] não responde", { conversationId, motivo });
@@ -261,22 +293,34 @@ export async function processarConversaAna(conversationId: string, inboundId?: s
     });
     if (trava.count === 0) return; // outra chamada está respondendo e vai pegar esta mensagem no próximo ciclo
 
+    let vistaId: string | null = null;
     try {
-      await responder(c, cfg);
+      // Relê depois da trava: outra chamada pode ter respondido nesse meio-tempo.
+      const atual = await carregarConversa(conversationId);
+      if (!atual || (atual.iaUltimaInVista && atual.iaUltimaInVista === (await ultimaMensagem(conversationId, "IN"))?.id)) return;
+      await responder(atual, cfg, (id) => { vistaId = id; }, () => Date.now() - inicio < INTERROMPE_ATE_MS);
     } catch (err) {
+      if (err instanceof NovaMensagem) {
+        // O que ela não chegou a responder continua pendente; o texto que saiu fica no histórico.
+        console.log("[ANA] cliente escreveu no meio: refaz a resposta", { conversationId });
+        gatilho = undefined;
+        continue;
+      }
+      vistaId = err instanceof HumanoAssumiu ? vistaId : null;
       if (err instanceof HumanoAssumiu) console.log("[ANA] parou: equipe assumiu no meio da resposta", { conversationId });
       else console.error("[ANA] erro ao responder", { conversationId, err });
       return;
     } finally {
-      await prisma.waConversation.update({ where: { id: conversationId }, data: { iaProcessandoDesde: null } });
+      await prisma.waConversation.update({
+        where: { id: conversationId },
+        data: { iaProcessandoDesde: null, ...(vistaId ? { iaUltimaInVista: vistaId } : {}) },
+      });
     }
 
     // O cliente escreveu enquanto a Ana respondia? Então responde de novo.
-    const nova = await prisma.waMessage.findFirst({
-      where: { conversationId, direction: "IN", createdAt: { gt: ultimaIn.createdAt } },
-      select: { id: true },
-    });
-    if (!nova) return;
+    const maisNova = await ultimaMensagem(conversationId, "IN");
+    if (!maisNova || maisNova.id === vistaId) return;
+    if (Date.now() - inicio > NOVA_RODADA_ATE_MS) return;
     gatilho = undefined;
   }
 }

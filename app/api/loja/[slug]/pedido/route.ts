@@ -91,6 +91,26 @@ export async function POST(
 
   if (data.type === "novo") {
     const emailNorm = data.email.toLowerCase().trim();
+
+    // Mínimo antes de criar a conta: recusar depois deixaria um cadastro órfão e
+    // a nova tentativa cairia em "email já cadastrado". Conta nova não tem preço especial.
+    const minimoLoja = tenant.lojaPedidoMinimo ? Number(tenant.lojaPedidoMinimo) : 0;
+    if (data.items.length > 0 && minimoLoja > 0) {
+      const total = data.items.reduce((soma, item) => {
+        const p = productMap.get(item.productId)!;
+        const preco = p.priceCaixa && p.labelCaixa ? p.priceCaixa
+          : p.pricePacote && p.labelPacote ? p.pricePacote : p.price;
+        return soma + Number(preco) * item.quantity;
+      }, 0);
+      if (total < minimoLoja) {
+        const fmt = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        return NextResponse.json(
+          { error: `O pedido mínimo desta loja é de ${fmt(minimoLoja)}. Seu total é ${fmt(total)} — adicione mais ${fmt(minimoLoja - total)}.` },
+          { status: 400 },
+        );
+      }
+    }
+
     // Check if email already exists
     const existing = await prisma.user.findUnique({ where: { email: emailNorm } });
     if (existing) {
@@ -100,6 +120,8 @@ export async function POST(
       );
     }
 
+    const documento = (data.cnpj ?? "").replace(/\D/g, "");
+    const ehCpf = documento.length === 11;
     const passwordHash = await bcrypt.hash(data.password, 10);
     const newUser = await prisma.user.create({
       data: {
@@ -108,7 +130,8 @@ export async function POST(
         email:       emailNorm,
         password:    passwordHash,
         phone:       data.phone       || null,
-        cnpj:        data.cnpj        || null,
+        cnpj:        ehCpf ? null : (data.cnpj || null),
+        cpf:         ehCpf ? documento : null,
         cep:         data.cep         || null,
         logradouro:  data.logradouro  || null,
         numero:      data.numero      || null,
@@ -117,7 +140,7 @@ export async function POST(
         city:        data.city        || null,
         state:       data.state       || null,
         role:   "CLIENTE",
-        active: false, // pendente de aprovação pelo admin
+        active: !tenant.lojaExigeAprovacao, // loja aberta: já entra liberado
       },
     });
     clientId = newUser.id;
@@ -143,7 +166,11 @@ export async function POST(
 
     if (!user.active) {
       return NextResponse.json(
-        { error: "Sua conta ainda está aguardando aprovação da distribuidora. Entraremos em contato em breve." },
+        {
+          error: tenant.lojaExigeAprovacao
+            ? "Sua conta ainda está aguardando aprovação da distribuidora. Entraremos em contato em breve."
+            : "Sua conta está bloqueada. Fale com a gente pelo WhatsApp.",
+        },
         { status: 403 },
       );
     }
@@ -188,7 +215,8 @@ export async function POST(
   }
 
   // Build notes (append CNPJ if provided)
-  const cnpjLine = data.type === "novo" && data.cnpj ? `CNPJ: ${data.cnpj}` : null;
+  const cnpjLine = data.type === "novo" && data.cnpj
+    ? `${data.cnpj.replace(/\D/g, "").length === 11 ? "CPF" : "CNPJ"}: ${data.cnpj}` : null;
   const notesText = [cnpjLine, data.notes].filter(Boolean).join("\n") || null;
 
   // Create the order

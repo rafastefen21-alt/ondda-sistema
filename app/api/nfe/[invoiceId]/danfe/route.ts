@@ -30,7 +30,11 @@ export async function GET(
   const { tenantId } = session.user;
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, tenantId },
+    where: {
+      id: invoiceId, tenantId,
+      // Cliente só baixa a própria nota.
+      ...(session.user.role === "CLIENTE" ? { order: { clientId: session.user.id } } : {}),
+    },
     select: { focusNfeRef: true, pdfUrl: true, accessKey: true, number: true },
   });
 

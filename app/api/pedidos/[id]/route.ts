@@ -230,6 +230,14 @@ export async function PATCH(
       );
     }
 
+    // Cancelar dá baixa no boleto: depois de aprovado, só a equipe cancela.
+    if (session.user.role === "CLIENTE" && !["RASCUNHO", "PENDENTE_APROVACAO"].includes(currentStatus)) {
+      return NextResponse.json(
+        { error: "Este pedido já foi confirmado. Fale com a equipe para cancelar." },
+        { status: 403 },
+      );
+    }
+
     updateData.status = newStatus;
 
     if (parsed.data.internalNotes) updateData.internalNotes = parsed.data.internalNotes;

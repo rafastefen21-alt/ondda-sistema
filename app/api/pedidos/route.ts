@@ -69,6 +69,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Produto inválido" }, { status: 400 });
   }
 
+  // Cliente não escolhe preço: só vale um preço cadastrado para o produto
+  // (da tabela ou o preço especial dele).
+  if (!isAdmin) {
+    const especiais = await prisma.clientProductPrice.findMany({
+      where: { tenantId, clientId, productId: { in: productIds } },
+      select: { productId: true, price: true, pricePacote: true, priceCaixa: true },
+    });
+    for (const item of parsed.data.items) {
+      const p = products.find((x) => x.id === item.productId)!;
+      const e = especiais.find((x) => x.productId === item.productId);
+      const validos = [p.price, p.pricePacote, p.priceCaixa, e?.price, e?.pricePacote, e?.priceCaixa]
+        .filter((v) => v != null).map(Number).filter((v) => v > 0);
+      if (!p.active || !validos.some((v) => Math.abs(v - item.unitPrice) < 0.005)) {
+        return NextResponse.json({ error: `Preço desatualizado para ${p.name}. Atualize a página.` }, { status: 400 });
+      }
+    }
+  }
+
   // Determine initial status
   const initialStatus = (isAdmin && parsed.data.status) ? parsed.data.status : "PENDENTE_APROVACAO";
 
@@ -78,7 +96,7 @@ export async function POST(req: NextRequest) {
       clientId,
       status: initialStatus,
       notes:         parsed.data.notes ?? null,
-      internalNotes: parsed.data.internalNotes ?? null,
+      internalNotes: isAdmin ? (parsed.data.internalNotes ?? null) : null,
       requestedDate: parsed.data.requestedDate ? new Date(parsed.data.requestedDate) : null,
       scheduledDeliveryDate: parsed.data.scheduledDeliveryDate ? new Date(parsed.data.scheduledDeliveryDate) : null,
       deliveryAddress: parsed.data.deliveryAddress ?? null,

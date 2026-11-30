@@ -93,6 +93,8 @@ interface TenantInfo {
   descricao: string | null;
   pedidoMinimo: number;
   hasMp: boolean;
+  /** true: preço e pedido só para cliente aprovado. false: loja aberta a todos. */
+  exigeAprovacao: boolean;
 }
 
 // ─── Loja session (localStorage) ─────────────────────────────────────────────
@@ -181,8 +183,8 @@ export function LojaClient({
     }
   }
 
-  // Preços visíveis apenas para clientes aprovados
-  const showPrices = lojaSession?.active === true;
+  // Loja aberta: todo mundo vê preço. Senão, só cliente aprovado.
+  const showPrices = !tenant.exigeAprovacao || lojaSession?.active === true;
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [tab, setTab] = useState<CheckoutTab>("novo");
@@ -247,8 +249,10 @@ export function LojaClient({
   const cartItems = Object.values(cart);
   const cartCount = cartItems.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cartItems.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-  // Pedido mínimo só se aplica a clientes aprovados (que já viram os preços)
-  const belowMinimo = lojaSession?.active === true && tenant.pedidoMinimo > 0 && cartTotal < tenant.pedidoMinimo;
+  // Pedido mínimo: vale para quem vê preço. Carrinho vazio = só cadastro.
+  const belowMinimo = showPrices && cartItems.length > 0 && tenant.pedidoMinimo > 0 && cartTotal < tenant.pedidoMinimo;
+  // Na loja aberta, o pedido precisa vir com os dados de entrega, boleto e nota.
+  const dadosObrigatorios = !tenant.exigeAprovacao && cartItems.length > 0;
 
   const filtered = products.filter((p) => {
     const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase());
@@ -337,12 +341,14 @@ export function LojaClient({
             <>
               <h1 className="text-2xl font-bold text-gray-900">Cadastro realizado!</h1>
               <p className="mt-2 text-gray-500">
-                Seu cadastro está sendo analisado. Em breve você receberá acesso
-                para ver os preços e fazer pedidos.
+                {tenant.exigeAprovacao
+                  ? "Seu cadastro está sendo analisado. Em breve você receberá acesso para ver os preços e fazer pedidos."
+                  : "Tudo certo! Você já pode montar o seu pedido."}
               </p>
               <div className="mt-6 rounded-xl border border-gray-200 bg-white p-5 text-left">
                 <p className="text-sm text-gray-500">
-                  Acesso com o email <strong>{orderInfo.email}</strong> assim que sua conta for aprovada.
+                  Acesso com o email <strong>{orderInfo.email}</strong>
+                  {tenant.exigeAprovacao ? " assim que sua conta for aprovada." : " e a senha que você criou."}
                 </p>
               </div>
               <button
@@ -357,7 +363,7 @@ export function LojaClient({
             <>
               <h1 className="text-2xl font-bold text-gray-900">Pedido enviado!</h1>
               <p className="mt-2 text-gray-500">
-                Seu pedido foi recebido e está aguardando aprovação.
+                Seu pedido foi recebido e nossa equipe vai confirmar em seguida.
                 Você será notificado sobre o andamento.
               </p>
               <div className="mt-6 rounded-xl border border-gray-200 bg-white p-5 text-left">
@@ -519,10 +525,10 @@ export function LojaClient({
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="phone">Telefone</Label>
+                        <Label htmlFor="phone">Telefone{dadosObrigatorios ? " *" : ""}</Label>
                         <Input
                           id="phone"
-                          placeholder="(11) 99999-0000"
+                          required={dadosObrigatorios} placeholder="(11) 99999-0000"
                           value={form.phone}
                           onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                         />
@@ -530,11 +536,14 @@ export function LojaClient({
                     </div>
                     {/* CNPJ com auto-preenchimento de endereço */}
                     <div className="space-y-1.5">
-                      <Label htmlFor="cnpj">CNPJ</Label>
+                      <Label htmlFor="cnpj">CNPJ ou CPF{dadosObrigatorios ? " *" : ""}</Label>
                       <div className="relative">
                         <Input
                           id="cnpj"
-                          placeholder="00.000.000/0001-00"
+                          required={dadosObrigatorios}
+                          pattern={dadosObrigatorios ? "\\D*(\\d\\D*){11}|\\D*(\\d\\D*){14}" : undefined}
+                          title="Informe um CPF (11 números) ou CNPJ (14 números)"
+                          placeholder="CNPJ da empresa ou seu CPF"
                           value={form.cnpj}
                           onChange={(e) => setForm((f) => ({ ...f, cnpj: e.target.value }))}
                           onBlur={(e) => lookupCnpj(e.target.value)}
@@ -576,7 +585,7 @@ export function LojaClient({
                         <div className="space-y-1">
                           <Label className="text-xs">CEP</Label>
                           <Input
-                            placeholder="00000-000"
+                            required={dadosObrigatorios} placeholder="00000-000"
                             value={form.cep}
                             readOnly={sameAddress}
                             onChange={(e) => setForm((f) => ({ ...f, cep: e.target.value }))}
@@ -586,7 +595,7 @@ export function LojaClient({
                         <div className="space-y-1">
                           <Label className="text-xs">Número</Label>
                           <Input
-                            placeholder="123"
+                            required={dadosObrigatorios} placeholder="123"
                             value={form.numero}
                             readOnly={sameAddress}
                             onChange={(e) => setForm((f) => ({ ...f, numero: e.target.value }))}
@@ -597,7 +606,7 @@ export function LojaClient({
                       <div className="space-y-1">
                         <Label className="text-xs">Logradouro</Label>
                         <Input
-                          placeholder="Rua, Avenida..."
+                          required={dadosObrigatorios} placeholder="Rua, Avenida..."
                           value={form.logradouro}
                           readOnly={sameAddress}
                           onChange={(e) => setForm((f) => ({ ...f, logradouro: e.target.value }))}
@@ -608,7 +617,7 @@ export function LojaClient({
                         <div className="space-y-1">
                           <Label className="text-xs">Bairro</Label>
                           <Input
-                            placeholder="Bairro"
+                            required={dadosObrigatorios} placeholder="Bairro"
                             value={form.bairro}
                             readOnly={sameAddress}
                             onChange={(e) => setForm((f) => ({ ...f, bairro: e.target.value }))}
@@ -628,7 +637,7 @@ export function LojaClient({
                         <div className="space-y-1">
                           <Label className="text-xs">Cidade</Label>
                           <Input
-                            placeholder="São Paulo"
+                            required={dadosObrigatorios} placeholder="São Paulo"
                             value={form.city}
                             readOnly={sameAddress}
                             onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
@@ -638,7 +647,7 @@ export function LojaClient({
                         <div className="space-y-1">
                           <Label className="text-xs">Estado</Label>
                           <Input
-                            placeholder="SP"
+                            required={dadosObrigatorios} placeholder="SP"
                             maxLength={2}
                             value={form.state}
                             readOnly={sameAddress}
@@ -908,7 +917,7 @@ export function LojaClient({
           // Formulário de login inline
           <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4">
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-semibold text-blue-900">Entrar para ver os preços</p>
+              <p className="text-sm font-semibold text-blue-900">{tenant.exigeAprovacao ? "Entrar para ver os preços" : "Entrar na sua conta"}</p>
               <button onClick={() => setShowLoginPanel(false)} className="text-gray-400 hover:text-gray-600">
                 <X className="h-4 w-4" />
               </button>
@@ -991,7 +1000,7 @@ export function LojaClient({
               >
                 Faça seu primeiro cadastro
               </button>{" "}
-              para ver os preços.
+              {tenant.exigeAprovacao ? "para ver os preços." : "e peça na hora."}
             </p>
           </div>
         ) : (
@@ -1003,8 +1012,15 @@ export function LojaClient({
             <div className="flex items-center gap-3">
               <Lock className="h-5 w-5 shrink-0" style={{ color: tenant.corPrimaria }} />
               <div>
-                <p className="text-sm font-semibold text-gray-800">Preços disponíveis para clientes aprovados</p>
-                <p className="text-xs text-gray-500">Faça login para ver os preços e adicionar ao carrinho.</p>
+                <p className="text-sm font-semibold text-gray-800">
+                  {tenant.exigeAprovacao ? "Preços disponíveis para clientes aprovados" : "Já é cliente?"}
+                </p>
+                <p className="text-xs text-gray-500">
+                  {tenant.exigeAprovacao
+                    ? "Faça login para ver os preços e adicionar ao carrinho."
+                    : `Entre para usar suas condições. Primeira compra? É só escolher os produtos${
+                        tenant.pedidoMinimo > 0 ? ` (pedido mínimo de ${fmtPrice(tenant.pedidoMinimo)})` : ""}.`}
+                </p>
               </div>
             </div>
             <button

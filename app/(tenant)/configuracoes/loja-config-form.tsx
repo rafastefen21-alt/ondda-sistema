@@ -15,6 +15,7 @@ interface Props {
     lojaLogoUrl: string | null;
     lojaDescricao: string | null;
     lojaPedidoMinimo: number | null;
+    lojaExigeAprovacao: boolean;
   };
 }
 
@@ -26,6 +27,7 @@ export function LojaConfigForm({ slug, initial }: Props) {
   const [pedidoMinimo, setPedidoMinimo] = useState(
     initial.lojaPedidoMinimo != null ? String(initial.lojaPedidoMinimo) : "0"
   );
+  const [exigeAprovacao, setExigeAprovacao] = useState(initial.lojaExigeAprovacao);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -71,6 +73,7 @@ export function LojaConfigForm({ slug, initial }: Props) {
         lojaLogoUrl: logo || undefined,
         lojaDescricao: descricao || undefined,
         lojaPedidoMinimo: parseFloat(pedidoMinimo) || 0,
+        lojaExigeAprovacao: exigeAprovacao,
       }),
     });
 
@@ -161,6 +164,20 @@ export function LojaConfigForm({ slug, initial }: Props) {
             placeholder="Ex: Produtos fresquinhos, entregues todo dia!"
             maxLength={200}
           />
+        </div>
+
+        {/* Aprovação de cadastro */}
+        <div className="space-y-1.5">
+          <Label htmlFor="exige-aprovacao">Quem vê preço e faz pedido</Label>
+          <select
+            id="exige-aprovacao"
+            value={exigeAprovacao ? "sim" : "nao"}
+            onChange={(e) => setExigeAprovacao(e.target.value === "sim")}
+            className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-700"
+          >
+            <option value="nao">Qualquer pessoa, sem aprovar cadastro</option>
+            <option value="sim">Só clientes com cadastro aprovado</option>
+          </select>
         </div>
 
         {/* Pedido mínimo */}

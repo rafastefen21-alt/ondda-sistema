@@ -9,7 +9,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { mergeIaAtendimento } from "@/lib/ia/ana-config";
-import { responderComoAna } from "@/lib/ia/ana";
+import { lojaUrl, responderComoAna } from "@/lib/ia/ana";
 import { montarHistorico } from "@/lib/ia/ana-whatsapp";
 
 export const maxDuration = 60;
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: session.user.tenantId },
-    select: { name: true, iaAtendimento: true },
+    select: { name: true, iaAtendimento: true, slug: true },
   });
   const cfg = mergeIaAtendimento(tenant?.iaAtendimento);
 
@@ -60,6 +60,7 @@ export async function POST(req: NextRequest) {
     const r = await responderComoAna({
       nome: cfg.nome,
       empresa: (tenant?.name ?? "Casa do Pão").trim(),
+      lojaUrl: lojaUrl(tenant?.slug ?? "casa-do-pao-sp"),
       historico,
       contexto: [
         `Data e hora agora: ${agora} (horário de São Paulo).`,

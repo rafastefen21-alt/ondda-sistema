@@ -153,6 +153,8 @@ model Tenant {
   lojaLogoUrl      String?
   lojaDescricao    String?
   lojaPedidoMinimo Decimal? @default(0)
+  // true: preço e pedido só depois de a equipe aprovar o cadastro. false: loja aberta.
+  lojaExigeAprovacao Boolean @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -606,6 +608,7 @@ model WaConversation {
   // Atendimento por IA (Ana)
   iaPausadaAte        DateTime? // não responde até esta data (humano assumiu / pediu atendente)
   iaProcessandoDesde  DateTime? // trava: uma resposta da IA em andamento
+  iaUltimaInVista     String?   // id da última mensagem do cliente que a IA já considerou
   origemAnuncio       Json?     // "referral" do clique no anúncio (Click-to-WhatsApp)
   amostraSolicitadaEm DateTime?
 

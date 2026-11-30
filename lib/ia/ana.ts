@@ -49,6 +49,11 @@ export function dividirEmBaloes(texto: string): string[] {
   return [...partes.slice(0, 3), partes.slice(3).join("\n")];
 }
 
+/** Link da loja online que a Ana manda para o cliente pedir. */
+export function lojaUrl(slug: string): string {
+  return `https://ondda-sistema.vercel.app/loja/${slug}`;
+}
+
 let cliente: Anthropic | null = null;
 function anthropic(): Anthropic {
   if (!cliente) cliente = new Anthropic(); // ANTHROPIC_API_KEY do ambiente
@@ -58,6 +63,7 @@ function anthropic(): Anthropic {
 export async function responderComoAna(opts: {
   nome: string;
   empresa: string;
+  lojaUrl: string;
   /** Histórico em ordem cronológica, já no formato da API (user = cliente, assistant = Ana/equipe). */
   historico: Anthropic.Beta.BetaMessageParam[];
   /** Contexto variável do atendimento (data, nome do contato, origem do anúncio...). */
@@ -109,7 +115,7 @@ export async function responderComoAna(opts: {
     betaZodTool({
       name: "chamar_atendente",
       description:
-        "Passa a conversa para a equipe humana e a Ana para de responder este contato. Use quando o cliente pedir uma pessoa, quiser fechar pedido agora, reclamar, tratar de assunto fora de pães/amostras, ou quando você não souber responder.",
+        "Passa a conversa para a equipe humana e a Ana para de responder este contato. Use quando o cliente pedir uma pessoa, tiver problema para pedir na loja online, reclamar, tratar de assunto fora de pães/amostras, ou quando você não souber responder.",
       inputSchema: z.object({
         motivo: z.string().describe("Resumo curto do motivo para a equipe"),
       }),
@@ -130,7 +136,7 @@ export async function responderComoAna(opts: {
     output_config: { effort: "low" },
     // Cache automático do prefixo (instruções + ferramentas + histórico já visto).
     cache_control: { type: "ephemeral" },
-    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa) }],
+    system: [{ type: "text", text: anaSystemPrompt(opts.nome, opts.empresa, opts.lojaUrl) }],
     tools,
     messages: [...opts.historico, { role: "system", content: opts.contexto }],
     max_iterations: 6,

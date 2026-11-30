@@ -262,6 +262,11 @@ export async function GET(
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
 
+  // Esta consulta pode emitir boleto: não é para o cliente.
+  if (session.user.role === "CLIENTE") {
+    return NextResponse.json({ error: "Sem permissão" }, { status: 403 });
+  }
+
   const { tenantId } = session.user;
 
   const [invoices, tenant] = await Promise.all([

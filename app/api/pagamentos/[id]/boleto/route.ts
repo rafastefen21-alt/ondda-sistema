@@ -6,6 +6,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { renderBoletoPdfById } from "@/lib/boleto-pdf";
 
 export async function GET(
@@ -16,6 +17,15 @@ export async function GET(
   const session = await auth();
   if (!session?.user?.tenantId) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  }
+
+  // Cliente só baixa o próprio boleto.
+  if (session.user.role === "CLIENTE") {
+    const dele = await prisma.payment.findFirst({
+      where: { id, tenantId: session.user.tenantId, order: { clientId: session.user.id } },
+      select: { id: true },
+    });
+    if (!dele) return NextResponse.json({ error: "Boleto não encontrado." }, { status: 404 });
   }
 
   const pdf = await renderBoletoPdfById(id, session.user.tenantId);

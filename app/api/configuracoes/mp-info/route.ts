@@ -7,6 +7,9 @@ export async function GET() {
   if (!session?.user?.tenantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (session.user.role === "CLIENTE") {
+    return NextResponse.json({ error: "Sem permissão" }, { status: 403 });
+  }
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: session.user.tenantId },
