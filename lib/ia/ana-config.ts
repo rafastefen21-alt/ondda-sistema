@@ -18,8 +18,6 @@ export interface IaAtendimentoConfig {
   publico: "novos" | "leads" | "todos";
   /** Quando a IA foi ativada (ISO). Conversas iniciadas antes disso não são "novas". */
   ativadoEm?: string;
-  /** Depois que alguém da equipe responde pelo CRM, a Ana fica em silêncio por este tempo. */
-  pausaAposHumanoHoras: number;
   /** Espera mínima (segundos) após a última mensagem do cliente antes de responder. */
   esperaSegundos: number;
   catalogoUrl: string;
@@ -30,7 +28,6 @@ export const DEFAULT_IA_ATENDIMENTO: IaAtendimentoConfig = {
   ativo: false,
   nome: "Ana",
   publico: "novos",
-  pausaAposHumanoHoras: 12,
   esperaSegundos: 4,
   catalogoUrl: "",
   tabelaUrl: "",
@@ -42,7 +39,8 @@ export function mergeIaAtendimento(saved: unknown): IaAtendimentoConfig {
   c.nome = (c.nome || "Ana").trim().slice(0, 30) || "Ana";
   c.publico = c.publico === "todos" || c.publico === "leads" ? c.publico : "novos";
   c.ativadoEm = c.ativadoEm && !Number.isNaN(Date.parse(c.ativadoEm)) ? c.ativadoEm : undefined;
-  c.pausaAposHumanoHoras = Math.min(168, Math.max(0, Number(c.pausaAposHumanoHoras) || 0));
+  // Campo antigo (pausa de N horas): hoje a Ana nunca volta depois que um humano fala.
+  delete (c as { pausaAposHumanoHoras?: unknown }).pausaAposHumanoHoras;
   // Nunca menos de 3 s: o cliente costuma mandar várias mensagens seguidas.
   c.esperaSegundos = Math.min(20, Math.max(3, Number(c.esperaSegundos) || 4));
   c.catalogoUrl = String(c.catalogoUrl ?? "").trim();

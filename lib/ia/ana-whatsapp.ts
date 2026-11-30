@@ -19,6 +19,36 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const TRAVA_MS = 90_000;
 const HISTORICO_MAX = 40;
 
+/** Autor das mensagens automáticas do sistema (não é gente: não tira a Ana da conversa). */
+const AUTORES_AUTOMATICOS = [ANA_AUTOR, "Sistema (boleto)"];
+
+/** Um humano entrou na conversa no meio da resposta: a Ana para na hora. */
+class HumanoAssumiu extends Error {}
+
+/** O mesmo celular brasileiro com e sem o nono dígito (a Meta usa os dois formatos). */
+export function variantesTelefone(phone: string): string[] {
+  const m = phone.match(/^55(\d{2})(9?)(\d{8})$/);
+  if (!m) return [phone];
+  return [...new Set([phone, `55${m[1]}9${m[3]}`, `55${m[1]}${m[3]}`])];
+}
+
+/**
+ * Alguém da equipe já escreveu para este número (celular, chat da FUNIUX ou
+ * sistema)? Se sim, a conversa é da equipe para sempre: a Ana não volta.
+ * Autor vazio conta como humano — na dúvida, ela fica quieta.
+ */
+export async function humanoAssumiu(tenantId: string, phone: string): Promise<boolean> {
+  const m = await prisma.waMessage.findFirst({
+    where: {
+      conversation: { tenantId, phone: { in: variantesTelefone(phone) } },
+      direction: "OUT",
+      OR: [{ authorName: null }, { authorName: { notIn: AUTORES_AUTOMATICOS } }],
+    },
+    select: { id: true },
+  });
+  return !!m;
+}
+
 type Conversa = NonNullable<Awaited<ReturnType<typeof carregarConversa>>>;
 
 async function carregarConversa(conversationId: string) {
@@ -53,18 +83,7 @@ async function podeResponder(c: Conversa, cfg: IaAtendimentoConfig): Promise<str
     }
   }
   if (c.iaPausadaAte && c.iaPausadaAte > new Date()) return "pausada";
-  if (cfg.pausaAposHumanoHoras > 0) {
-    const humano = await prisma.waMessage.findFirst({
-      where: {
-        conversationId: c.id,
-        direction: "OUT",
-        OR: [{ authorName: null }, { authorName: { not: ANA_AUTOR } }],
-        createdAt: { gte: new Date(Date.now() - cfg.pausaAposHumanoHoras * 3600_000) },
-      },
-      select: { id: true },
-    });
-    if (humano) return "equipe assumiu a conversa";
-  }
+  if (await humanoAssumiu(c.tenant.id, c.phone)) return "equipe assumiu a conversa";
   return null;
 }
 
@@ -147,6 +166,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
             await zapiTyping(wa, ultimoIn);
             await sleep(Math.min(3500, 900 + texto.length * 25)); // ritmo de quem digita
           }
+          if (await humanoAssumiu(c.tenant.id, c.phone)) throw new HumanoAssumiu();
           const r = await zapiSendText(wa, c.phone, texto);
           if (!r.success) throw new Error(`Falha ao enviar texto: ${r.error}`);
           await recordOutbound(c.id, { body: texto, waMessageId: r.zapiMessageId, authorName: ANA_AUTOR });
@@ -154,6 +174,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
       },
       async enviarCatalogo() {
         if (!cfg.catalogoUrl) return "O catálogo não está configurado. Diga que a equipe vai enviar o catálogo em seguida.";
+        if (await humanoAssumiu(c.tenant.id, c.phone)) return "Não enviado: alguém da equipe assumiu a conversa. Pare por aqui.";
         const r = await zapiSendDocument(wa, c.phone, { link: cfg.catalogoUrl, filename: "Catálogo Casa do Pão 2026.pdf" });
         if (!r.success) return `Não foi possível enviar o catálogo (${r.error}). Diga que a equipe vai mandar em seguida.`;
         await recordOutbound(c.id, { body: "[Catálogo de produtos enviado em PDF]", waMessageId: r.zapiMessageId, authorName: ANA_AUTOR, type: "document" });
@@ -161,6 +182,7 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig) {
       },
       async enviarTabela() {
         if (!cfg.tabelaUrl) return "A tabela não está configurada. Informe os preços pelo texto, se souber, e diga que a equipe envia a tabela.";
+        if (await humanoAssumiu(c.tenant.id, c.phone)) return "Não enviado: alguém da equipe assumiu a conversa. Pare por aqui.";
         const r = await zapiSendDocument(wa, c.phone, { link: cfg.tabelaUrl, filename: "Tabela de Preços São Paulo 2026.pdf" });
         if (!r.success) return `Não foi possível enviar a tabela (${r.error}). Diga que a equipe vai mandar em seguida.`;
         await recordOutbound(c.id, { body: "[Tabela de preços São Paulo 2026 enviada em PDF]", waMessageId: r.zapiMessageId, authorName: ANA_AUTOR, type: "document" });
@@ -242,7 +264,8 @@ export async function processarConversaAna(conversationId: string, inboundId?: s
     try {
       await responder(c, cfg);
     } catch (err) {
-      console.error("[ANA] erro ao responder", { conversationId, err });
+      if (err instanceof HumanoAssumiu) console.log("[ANA] parou: equipe assumiu no meio da resposta", { conversationId });
+      else console.error("[ANA] erro ao responder", { conversationId, err });
       return;
     } finally {
       await prisma.waConversation.update({ where: { id: conversationId }, data: { iaProcessandoDesde: null } });

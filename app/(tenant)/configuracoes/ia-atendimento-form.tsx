@@ -86,7 +86,7 @@ export function IaAtendimentoForm({
         </CardTitle>
         <p className="mt-1 text-sm text-gray-500">
           Responde os novos contatos do WhatsApp: manda o catálogo, oferece amostra (só para São Paulo),
-          envia a tabela quando perguntam preço e registra o pedido de amostra no CRM. Espera alguns
+          envia a tabela quando perguntam preço e registra o pedido de amostra. Espera alguns
           segundos para juntar as mensagens do cliente antes de responder.
         </p>
       </CardHeader>
@@ -133,10 +133,11 @@ export function IaAtendimentoForm({
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="iaPausa">Silêncio depois que a equipe responde (horas)</Label>
-            <Input id="iaPausa" type="number" min={0} max={168} value={cfg.pausaAposHumanoHoras}
-              onChange={(e) => set("pausaAposHumanoHoras", Number(e.target.value))} />
-            <p className="text-xs text-gray-400">Quando alguém responde pelo CRM, a {cfg.nome || "Ana"} para de falar com aquele contato por esse tempo.</p>
+            <p className="text-sm font-medium text-gray-800">Quando alguém da equipe escreve</p>
+            <p className="text-xs text-gray-500">
+              A {cfg.nome || "Ana"} sai da conversa e não volta mais a falar com aquele contato,
+              mesmo que a mensagem tenha saído pelo celular ou pelo chat da FUNIUX.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="iaEspera">Espera antes de responder (segundos)</Label>

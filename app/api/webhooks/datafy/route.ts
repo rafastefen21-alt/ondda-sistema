@@ -184,8 +184,7 @@ export async function POST(req: NextRequest) {
       for (const e of echoes) {
         const to = e?.to as string | undefined;
         if (!to) continue;
-        const body = extractBody(e);
-        if (body == null) continue;
+        const body = extractBody(e) || "[mensagem da equipe]";
         const waId = e?.id ? String(e.id) : undefined;
         try {
           if (waId) {

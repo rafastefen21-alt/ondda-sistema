@@ -1169,15 +1169,15 @@ export function IntegracoesForm({ initial }: Props) {
               </p>
             </div>
 
-            {/* Webhook de recebimento (conversas entram no CRM) */}
+            {/* Webhook de recebimento (a Ana responde a partir dele) */}
             <div className="space-y-3 rounded-lg border border-green-100 bg-green-50/40 p-3">
               <p className="text-sm font-medium text-gray-700">
-                Receber conversas no CRM
+                Receber mensagens
               </p>
               <p className="text-xs text-gray-500">
-                Para que as mensagens que os clientes enviam apareçam no CRM, cadastre a
+                Para que as mensagens dos clientes cheguem até a Ana, cadastre a
                 URL abaixo como <span className="font-medium">webhook</span> no painel {nomeProvedor}
-                {waProvedor === "funiux" && <> (Conexões → Destino → &quot;Outro sistema&quot;)</>}.
+                {waProvedor === "funiux" && <> (Conexões → Destino → &quot;Este CRM e outro sistema&quot;)</>}.
               </p>
 
               <div className="space-y-1.5">

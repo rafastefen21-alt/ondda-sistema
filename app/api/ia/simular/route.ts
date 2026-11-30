@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
         async registrarAmostra(d) {
           eventos.push({
             tipo: "acao",
-            texto: `[Amostra registrada no CRM: ${d.estabelecimento} · ${d.tipoNegocio} · ${d.responsavel} · ${d.endereco}, ${d.cidade} · ${d.produtos.join(", ")}${d.observacoes ? ` · ${d.observacoes}` : ""}]`,
+            texto: `[Amostra registrada: ${d.estabelecimento} · ${d.tipoNegocio} · ${d.responsavel} · ${d.endereco}, ${d.cidade} · ${d.produtos.join(", ")}${d.observacoes ? ` · ${d.observacoes}` : ""}]`,
           });
           return "Pedido de amostra registrado. A equipe vai entrar em contato por aqui para combinar o dia da entrega.";
         },

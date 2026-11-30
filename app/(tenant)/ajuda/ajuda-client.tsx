@@ -27,7 +27,6 @@ import {
   IlustracaoProducao,
   IlustracaoNotaFiscal,
   IlustracaoFinanceiro,
-  IlustracaoCrm,
   IlustracaoIntegracoes,
 } from "./ilustracoes";
 
@@ -147,18 +146,6 @@ const TUTORIAIS: Tutorial[] = [
       "Em **Financeiro** você vê o resumo (a receber, recebido, vencidos) e a lista de cobranças.",
       "Numa cobrança em aberto, clique em **Gerar boleto** para criar o boleto e a linha digitável.",
       "Quando o pagamento cair, a cobrança é marcada como **Pago** automaticamente.",
-    ],
-  },
-  {
-    id: "crm",
-    categoria: "Relacionamento",
-    titulo: "Atender no WhatsApp pelo CRM",
-    resumo: "Receba e responda as conversas do WhatsApp dentro do sistema.",
-    ilustracao: IlustracaoCrm,
-    passos: [
-      "As conversas do WhatsApp chegam na coluna de **Leads** do CRM. Um ponto verde indica mensagens não lidas.",
-      "Clique no lead para abrir a **conversa completa** no centro da tela.",
-      "Escreva sua resposta no campo de mensagem e **envie** — tudo pelo próprio sistema.",
     ],
   },
   {

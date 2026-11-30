@@ -22,7 +22,6 @@ import {
   HelpCircle,
   Warehouse,
   MessageCircle,
-  UserSearch,
   BarChart3,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
@@ -119,12 +118,6 @@ const navItems: NavItem[] = [
     href: "/whatsapp",
     label: "WhatsApp",
     icon: MessageCircle,
-    roles: ["TENANT_ADMIN", "GERENTE"],
-  },
-  {
-    href: "/crm",
-    label: "CRM",
-    icon: UserSearch,
     roles: ["TENANT_ADMIN", "GERENTE"],
   },
   {
