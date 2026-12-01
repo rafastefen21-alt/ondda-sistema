@@ -57,6 +57,21 @@ function cartKey(productId: string, tier: Tier) {
   return `${productId}-${tier}`;
 }
 
+// Na caixa, cada clique é 1 caixa: minQuantity é contado em unidades e
+// colocaria, por exemplo, 24 caixas de um produto com mínimo de 24 unidades.
+function passoDe(product: Product, tier: Tier): number {
+  return tier === "caixa" ? 1 : product.minQuantity ?? 1;
+}
+
+/** "1 caixa", "2 caixas"; nos outros casos, a unidade do produto. */
+function quantidadeTexto(qtd: number, product: Product, tier: Tier): string {
+  return tier === "caixa" ? `${qtd} ${qtd === 1 ? "caixa" : "caixas"}` : `${qtd} ${product.unit}`;
+}
+
+function vendeCaixa(p: Product): boolean {
+  return !!(p.priceCaixa && p.labelCaixa);
+}
+
 function tiersOf(
   p: Product,
   customPrices: CustomPrice[] = [],
@@ -274,7 +289,7 @@ export function LojaClient({
 
   function addToCart(product: Product, tier: Tier, price: number, label: string) {
     const key = cartKey(product.id, tier);
-    const step = product.minQuantity ?? 1;
+    const step = passoDe(product, tier);
     setCart((prev) => {
       const existing = prev[key];
       return {
@@ -430,12 +445,12 @@ export function LojaClient({
               <div className="divide-y divide-gray-100">
                 {cartItems.map((item) => {
                   const key = cartKey(item.product.id, item.tier);
-                  const step = item.product.minQuantity ?? 1;
+                  const step = passoDe(item.product, item.tier);
                   return (
                     <div key={key} className="flex items-center justify-between py-2 gap-2">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-gray-800">{item.product.name}</p>
-                        <p className="text-xs text-gray-400">{item.tierLabel} · {fmtPrice(item.unitPrice)}/un</p>
+                        <p className="text-xs text-gray-400">{item.tierLabel} · {fmtPrice(item.unitPrice)}{item.tier === "caixa" ? " cada" : "/un"}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -444,8 +459,8 @@ export function LojaClient({
                         >
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="w-14 text-center text-sm font-medium">
-                          {item.quantity} {item.product.unit}
+                        <span className="w-16 text-center text-sm font-medium">
+                          {quantidadeTexto(item.quantity, item.product, item.tier)}
                         </span>
                         <button
                           onClick={() => updateQty(key, item.quantity + step)}
@@ -1080,7 +1095,7 @@ export function LojaClient({
                     </div>
                   )}
                   <div className="absolute left-2 top-2 flex flex-col gap-1">
-                    {product.minQuantity && (
+                    {product.minQuantity && !vendeCaixa(product) && (
                       <span className="rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
                         Mín: {product.minQuantity} {product.unit}
                       </span>
@@ -1124,7 +1139,7 @@ export function LojaClient({
                       tiers.map(({ tier, price, label }) => {
                         const key = cartKey(product.id, tier);
                         const cartItem = cart[key];
-                        const step = product.minQuantity ?? 1;
+                        const step = passoDe(product, tier);
 
                         return (
                           <div key={tier} className="flex items-center justify-between gap-2">
