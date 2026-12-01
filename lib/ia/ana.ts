@@ -125,7 +125,7 @@ export async function responderComoAna(opts: {
     betaZodTool({
       name: "enviar_tabela_precos",
       description:
-        "Envia a tabela de preços São Paulo 2026 em PDF. Use quando o cliente perguntar preço, valor, tabela ou condições.",
+        "Envia a tabela de produtos em PDF (peso, tamanho, unidades por caixa e validade; SEM valores). Use quando o cliente perguntar preço, valor, tabela ou condições. Depois de enviar, mande o link da loja online, onde ele consulta os valores.",
       inputSchema: z.object({}),
       run: async () => {
         ferramentas.push("enviar_tabela_precos");

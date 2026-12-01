@@ -127,7 +127,7 @@ function contextoAtendimento(c: Conversa, msgs: Array<{ body: string; direction:
       ? `Origem: chegou clicando num anúncio${ref.headline ? ` com o título "${ref.headline}"` : ""}.`
       : "Origem: contato direto no WhatsApp.",
     `Catálogo já enviado nesta conversa: ${enviados.some((b) => b.startsWith("[Catálogo")) ? "sim" : "não"}.`,
-    `Tabela de preços já enviada: ${enviados.some((b) => b.startsWith("[Tabela")) ? "sim" : "não"}.`,
+    `Tabela de produtos (sem valores) já enviada: ${enviados.some((b) => b.startsWith("[Tabela")) ? "sim" : "não"}.`,
     `Pedido de amostra já registrado: ${c.amostraSolicitadaEm ? "sim" : "não"}.`,
     compra
       ? `Esta pessoa JÁ FEZ PEDIDO na loja: #${compra.pedidoId.slice(-8).toUpperCase()}, ` +
@@ -228,12 +228,12 @@ async function responder(c: Conversa, cfg: IaAtendimentoConfig, vista: (id: stri
         return "Catálogo enviado com sucesso.";
       },
       async enviarTabela() {
-        if (!cfg.tabelaUrl) return "A tabela não está configurada. Informe os preços pelo texto, se souber, e diga que a equipe envia a tabela.";
+        if (!cfg.tabelaUrl) return `A tabela não está configurada. Mande só o link da loja para consultar os valores: ${url}`;
         if (await humanoAssumiu(c.tenant.id, c.phone)) return "Não enviado: alguém da equipe assumiu a conversa. Pare por aqui.";
-        const r = await zapiSendDocument(wa, c.phone, { link: cfg.tabelaUrl, filename: "Tabela de Preços São Paulo 2026.pdf" });
-        if (!r.success) return `Não foi possível enviar a tabela (${r.error}). Diga que a equipe vai mandar em seguida.`;
-        await recordOutbound(c.id, { body: "[Tabela de preços São Paulo 2026 enviada em PDF]", waMessageId: r.zapiMessageId, authorName: ANA_AUTOR, type: "document" });
-        return "Tabela enviada com sucesso.";
+        const r = await zapiSendDocument(wa, c.phone, { link: cfg.tabelaUrl, filename: "Casa do Pão - Tabela de produtos 2026.pdf" });
+        if (!r.success) return `Não foi possível enviar a tabela (${r.error}). Mande só o link da loja para consultar os valores: ${url}`;
+        await recordOutbound(c.id, { body: "[Tabela de produtos enviada em PDF, sem valores]", waMessageId: r.zapiMessageId, authorName: ANA_AUTOR, type: "document" });
+        return `Tabela de produtos enviada (sem valores). Agora mande o link da loja num balão só dele, para a pessoa consultar os valores: ${url}`;
       },
       async registrarAmostra(d: DadosAmostra) {
         await prisma.waConversation.update({ where: { id: c.id }, data: { amostraSolicitadaEm: new Date() } });

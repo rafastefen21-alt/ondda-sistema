@@ -86,7 +86,7 @@ export function IaAtendimentoForm({
         </CardTitle>
         <p className="mt-1 text-sm text-gray-500">
           Responde os novos contatos do WhatsApp: manda o catálogo, oferece amostra (só para São Paulo),
-          envia a tabela quando perguntam preço e registra o pedido de amostra. Espera alguns
+          envia a tabela de produtos e o link da loja quando perguntam preço e registra o pedido de amostra. Espera alguns
           segundos para juntar as mensagens do cliente antes de responder.
         </p>
       </CardHeader>
@@ -169,7 +169,7 @@ export function IaAtendimentoForm({
             </div>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="iaTabela">Link da tabela de preços (PDF)</Label>
+            <Label htmlFor="iaTabela">Link da tabela de produtos, sem valores (PDF)</Label>
             <div className="flex gap-2">
               <Input id="iaTabela" value={cfg.tabelaUrl} onChange={(e) => set("tabelaUrl", e.target.value)} placeholder="https://..." />
               {cfg.tabelaUrl && (

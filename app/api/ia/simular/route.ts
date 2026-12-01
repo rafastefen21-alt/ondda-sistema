@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
         `Data e hora agora: ${agora} (horário de São Paulo).`,
         "Origem: chegou clicando num anúncio de amostra grátis (simulação de teste).",
         `Catálogo já enviado nesta conversa: ${parsed.data.conversa.some((m) => m.texto.startsWith("[Catálogo")) ? "sim" : "não"}.`,
-        `Tabela de preços já enviada: ${parsed.data.conversa.some((m) => m.texto.startsWith("[Tabela")) ? "sim" : "não"}.`,
+        `Tabela de produtos (sem valores) já enviada: ${parsed.data.conversa.some((m) => m.texto.startsWith("[Tabela")) ? "sim" : "não"}.`,
       ].join("\n"),
       acoes: {
         async enviarTexto(baloes) {
@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
           return cfg.catalogoUrl ? "Catálogo enviado com sucesso." : "Catálogo não configurado (simulação).";
         },
         async enviarTabela() {
-          eventos.push({ tipo: "acao", texto: "[Tabela de preços São Paulo 2026 enviada em PDF]" });
-          return cfg.tabelaUrl ? "Tabela enviada com sucesso." : "Tabela não configurada (simulação).";
+          eventos.push({ tipo: "acao", texto: "[Tabela de produtos enviada em PDF, sem valores]" });
+          return "Tabela de produtos enviada (sem valores). Agora mande o link da loja num balão só dele, para a pessoa consultar os valores: " + lojaUrl(tenant?.slug ?? "casa-do-pao-sp");
         },
         async registrarAmostra(d) {
           eventos.push({
