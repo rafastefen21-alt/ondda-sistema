@@ -1,3 +1,4 @@
+import { estaEsgotado } from "@/lib/stock";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
@@ -67,7 +68,7 @@ export default async function LojaPage({
   const [products, categories] = await Promise.all([
     prisma.product.findMany({
       where: { tenantId: tenant.id, active: true },
-      include: { category: true },
+      include: { category: true, stockItem: { select: { quantity: true } } },
       orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
     }),
     prisma.productCategory.findMany({
@@ -107,6 +108,7 @@ export default async function LojaPage({
         categoryId: p.categoryId,
         categoryName: p.category?.name ?? null,
         imageUrl: p.imageUrl ?? null,
+        esgotado: estaEsgotado(p.stockItem),
       }))}
       categories={categories}
     />

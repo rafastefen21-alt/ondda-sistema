@@ -3,6 +3,15 @@ import type { StockMovementType } from "@/app/generated/prisma/client";
 
 export type StockStatus = "OK" | "ALERTA" | "CRITICO";
 
+/**
+ * Esgotado para venda na loja e na Ana: produto com estoque controlado e saldo
+ * zero ou negativo. Produto sem controle de estoque (sem StockItem) segue à venda,
+ * para não esconder o catálogo de quem não usa o estoque do sistema.
+ */
+export function estaEsgotado(stockItem: { quantity: unknown } | null | undefined): boolean {
+  return !!stockItem && Number(stockItem.quantity) <= 0;
+}
+
 export function getStockStatus(
   quantity: number,
   alertThreshold: number | null,

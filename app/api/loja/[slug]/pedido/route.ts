@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { compraPeloLink } from "@/lib/ia/ana-compra";
+import { estaEsgotado } from "@/lib/stock";
 
 const itemSchema = z.object({
   productId: z.string(),
@@ -87,13 +88,24 @@ export async function POST(
   const products = data.items.length === 0 ? [] : await prisma.product.findMany({
     where: { id: { in: productIds }, tenantId: tenant.id, active: true },
     select: {
-      id: true, price: true, pricePacote: true, priceCaixa: true,
+      id: true, name: true, price: true, pricePacote: true, priceCaixa: true,
       labelPacote: true, labelCaixa: true, unit: true,
+      stockItem: { select: { quantity: true } },
     },
   });
 
   if (productIds.length > 0 && products.length !== productIds.length) {
     return NextResponse.json({ error: "Produto inválido no carrinho." }, { status: 400 });
+  }
+
+  // Produto com estoque zerado não pode ser pedido (antes de criar conta ou pedido).
+  const esgotados = products.filter((p) => estaEsgotado(p.stockItem)).map((p) => p.name.trim());
+  if (esgotados.length > 0) {
+    const lista = esgotados.join(", ");
+    return NextResponse.json(
+      { error: `${esgotados.length > 1 ? "Estes produtos estão esgotados" : "Este produto está esgotado"} no momento: ${lista}. Tire do carrinho para continuar.` },
+      { status: 409 },
+    );
   }
 
   const productMap = new Map(products.map((p) => [p.id, p]));

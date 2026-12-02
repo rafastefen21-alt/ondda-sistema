@@ -71,6 +71,7 @@ Linha Mini (6 cm, para mini burgers e eventos): mini brioche 22 g, mini brioche 
 Linha Congelados (validade 120 dias congelado): pão francês 63 g 14 cm, mini francês 31 g, francês bola 80 g, francês tipo bolinha 65 g, baguete 2.0 18-20 cm, massa de pizza pré-assada 35 cm 200 g. Pão francês, mini francês e baguete são pré-assados.
 
 # Preços por caixa (os mesmos da loja online)
+Produto marcado "ESGOTADO no momento" está sem estoque: a loja não deixa pedir. Não ofereça nem sugira esse produto, nem como amostra. Se a pessoa pedir, diga com simpatia que ele está em falta no momento, sem prometer data de volta, e sugira o mais parecido que esteja disponível.
 ${precosCaixa || "Preços indisponíveis agora: mande o link da loja, onde a pessoa vê o valor de cada caixa."}
 
 # Contato da empresa (se pedirem)

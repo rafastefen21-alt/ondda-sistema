@@ -32,6 +32,8 @@ interface Product {
   categoryId: string | null;
   categoryName: string | null;
   imageUrl?: string | null;
+  /** Estoque zerado: aparece na loja, mas não dá para pedir. */
+  esgotado?: boolean;
 }
 
 interface Category { id: string; name: string }
@@ -286,13 +288,17 @@ export function LojaClient({
   // Na loja aberta, o pedido precisa vir com os dados de entrega, boleto e nota.
   const dadosObrigatorios = !tenant.exigeAprovacao && cartItems.length > 0;
 
-  const filtered = products.filter((p) => {
-    const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase());
-    const matchCat = !selectedCategory || p.categoryId === selectedCategory;
-    return matchSearch && matchCat;
-  });
+  const filtered = products
+    .filter((p) => {
+      const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase());
+      const matchCat = !selectedCategory || p.categoryId === selectedCategory;
+      return matchSearch && matchCat;
+    })
+    // Esgotados vão para o fim, mantendo a ordem do resto.
+    .sort((a, b) => Number(!!a.esgotado) - Number(!!b.esgotado));
 
   function addToCart(product: Product, tier: Tier, price: number, label: string) {
+    if (product.esgotado) return;
     const key = cartKey(product.id, tier);
     const step = passoDe(product, tier);
     setCart((prev) => {
@@ -1130,7 +1136,8 @@ export function LojaClient({
                     <img
                       src={product.imageUrl}
                       alt={product.name}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                        product.esgotado ? "opacity-50 grayscale" : ""}`}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-blue-50">
@@ -1138,6 +1145,11 @@ export function LojaClient({
                     </div>
                   )}
                   <div className="absolute left-2 top-2 flex flex-col gap-1">
+                    {product.esgotado && (
+                      <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
+                        Esgotado
+                      </span>
+                    )}
                     {product.minQuantity && !vendeCaixa(product) && (
                       <span className="rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
                         Mín: {product.minQuantity} {product.unit}
@@ -1191,7 +1203,11 @@ export function LojaClient({
                               <p className="text-sm font-bold text-gray-900">{fmtPrice(price)}</p>
                             </div>
 
-                            {!cartItem ? (
+                            {product.esgotado ? (
+                              <span className="shrink-0 rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-400">
+                                Esgotado
+                              </span>
+                            ) : !cartItem ? (
                               <button
                                 onClick={() => addToCart(product, tier, price, label)}
                                 className="flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 active:scale-95"
