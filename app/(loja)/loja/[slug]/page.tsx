@@ -57,7 +57,7 @@ export default async function LojaPage({
       id: true, name: true, slug: true,
       lojaCorPrimaria: true, lojaBannerUrl: true,
       lojaLogoUrl: true, lojaDescricao: true, lojaPedidoMinimo: true,
-      lojaExigeAprovacao: true,
+      lojaExigeAprovacao: true, lojaPermiteRetirada: true,
       mpAccessToken: true,
     },
   });
@@ -88,6 +88,7 @@ export default async function LojaPage({
         pedidoMinimo: tenant.lojaPedidoMinimo ? Number(tenant.lojaPedidoMinimo) : 0,
         hasMp: !!tenant.mpAccessToken,
         exigeAprovacao: tenant.lojaExigeAprovacao,
+        permiteRetirada: tenant.lojaPermiteRetirada,
       }}
       products={products.map((p) => ({
         id: p.id,

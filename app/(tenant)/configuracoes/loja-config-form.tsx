@@ -16,6 +16,7 @@ interface Props {
     lojaDescricao: string | null;
     lojaPedidoMinimo: number | null;
     lojaExigeAprovacao: boolean;
+    lojaPermiteRetirada: boolean;
   };
 }
 
@@ -28,6 +29,7 @@ export function LojaConfigForm({ slug, initial }: Props) {
     initial.lojaPedidoMinimo != null ? String(initial.lojaPedidoMinimo) : "0"
   );
   const [exigeAprovacao, setExigeAprovacao] = useState(initial.lojaExigeAprovacao);
+  const [permiteRetirada, setPermiteRetirada] = useState(initial.lojaPermiteRetirada);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -74,6 +76,7 @@ export function LojaConfigForm({ slug, initial }: Props) {
         lojaDescricao: descricao || undefined,
         lojaPedidoMinimo: parseFloat(pedidoMinimo) || 0,
         lojaExigeAprovacao: exigeAprovacao,
+        lojaPermiteRetirada: permiteRetirada,
       }),
     });
 
@@ -184,7 +187,7 @@ export function LojaConfigForm({ slug, initial }: Props) {
         <div className="space-y-1.5">
           <Label htmlFor="pedido-minimo" className="flex items-center gap-1.5">
             <ShoppingBag className="h-3.5 w-3.5 text-blue-700" />
-            Valor mínimo de pedido (R$)
+            Valor mínimo de pedido (R$){permiteRetirada ? " para entrega" : ""}
           </Label>
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-gray-500">R$</span>
@@ -204,6 +207,20 @@ export function LojaConfigForm({ slug, initial }: Props) {
                 : "Sem mínimo — qualquer valor é aceito"}
             </p>
           </div>
+        </div>
+
+        {/* Retirada na fábrica */}
+        <div className="space-y-1.5">
+          <Label htmlFor="permite-retirada">Retirada na fábrica</Label>
+          <select
+            id="permite-retirada"
+            value={permiteRetirada ? "sim" : "nao"}
+            onChange={(e) => setPermiteRetirada(e.target.value === "sim")}
+            className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-700"
+          >
+            <option value="nao">Não oferecer, só entrega</option>
+            <option value="sim">Oferecer retirada, a partir de 1 caixa e sem valor mínimo</option>
+          </select>
         </div>
 
         {/* Banner */}

@@ -110,6 +110,8 @@ interface TenantInfo {
   hasMp: boolean;
   /** true: preço e pedido só para cliente aprovado. false: loja aberta a todos. */
   exigeAprovacao: boolean;
+  /** true: o cliente pode retirar na fábrica, sem valor mínimo (a partir de 1 caixa). */
+  permiteRetirada: boolean;
 }
 
 // ─── Loja session (localStorage) ─────────────────────────────────────────────
@@ -219,6 +221,7 @@ export function LojaClient({
   const [error, setError] = useState("");
   const [orderInfo, setOrderInfo] = useState<{ id: string | null; email: string } | null>(null);
 
+  const [entrega, setEntrega] = useState<"entrega" | "retirada">("entrega");
   const [paymentMethod, setPaymentMethod] = useState<"PIX" | "BOLETO" | "CARTAO_CREDITO" | "DINHEIRO" | "TRANSFERENCIA">("PIX");
   const [form, setForm] = useState({
     name: "", email: "", password: "", phone: "", cnpj: "", notes: "",
@@ -277,7 +280,9 @@ export function LojaClient({
   const cartCount = cartItems.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cartItems.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   // Pedido mínimo: vale para quem vê preço. Carrinho vazio = só cadastro.
-  const belowMinimo = showPrices && cartItems.length > 0 && tenant.pedidoMinimo > 0 && cartTotal < tenant.pedidoMinimo;
+  const retirada = tenant.permiteRetirada && entrega === "retirada";
+  // Na retirada não há valor mínimo: basta 1 caixa (qualquer item no carrinho).
+  const belowMinimo = showPrices && cartItems.length > 0 && !retirada && tenant.pedidoMinimo > 0 && cartTotal < tenant.pedidoMinimo;
   // Na loja aberta, o pedido precisa vir com os dados de entrega, boleto e nota.
   const dadosObrigatorios = !tenant.exigeAprovacao && cartItems.length > 0;
 
@@ -332,8 +337,10 @@ export function LojaClient({
 
     const body = tab === "novo"
       ? { type: "novo", name: form.name, email: form.email, password: form.password,
-          phone: form.phone, cnpj: form.cnpj, notes: form.notes, ...addrFields, items }
-      : { type: "existente", email: form.loginEmail, password: form.loginPassword, notes: form.notes, paymentMethod, items };
+          phone: form.phone, cnpj: form.cnpj, notes: form.notes, ...addrFields, items,
+          entrega: retirada ? "retirada" : "entrega" }
+      : { type: "existente", email: form.loginEmail, password: form.loginPassword, notes: form.notes, paymentMethod, items,
+          entrega: retirada ? "retirada" : "entrega" };
 
     const res = await fetch(`/api/loja/${tenant.slug}/pedido`, {
       method: "POST",
@@ -586,7 +593,7 @@ export function LojaClient({
                     {/* ── Endereço de entrega ─────────────────────────────── */}
                     <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-3">
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-semibold text-gray-700">Endereço de entrega</p>
+                        <p className="text-xs font-semibold text-gray-700">{retirada ? "Endereço (para nota e boleto)" : "Endereço de entrega"}</p>
 
                         {/* Checkbox "mesmo do CNPJ" — só aparece quando CNPJ encontrado */}
                         {cnpjAddress && (
@@ -740,6 +747,36 @@ export function LojaClient({
                   />
                 </div>
 
+                {/* Entrega ou retirada na fábrica */}
+                {tenant.permiteRetirada && cartItems.length > 0 && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700">Como você quer receber?</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          { value: "entrega",  label: "Entrega",
+                            info: tenant.pedidoMinimo > 0 ? `Mínimo ${fmtPrice(tenant.pedidoMinimo)}` : "Em São Paulo" },
+                          { value: "retirada", label: "Retirar na fábrica", info: "A partir de 1 caixa" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setEntrega(opt.value)}
+                          className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${
+                            entrega === opt.value
+                              ? "border-blue-600 bg-blue-50 text-blue-700"
+                              : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
+                          }`}
+                        >
+                          {opt.label}
+                          <span className="text-xs font-normal text-gray-500">{opt.info}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Forma de pagamento — só para clientes ativos fazendo pedido */}
                 {tab === "existente" && cartItems.length > 0 && (
                   <div className="space-y-2">
@@ -779,10 +816,13 @@ export function LojaClient({
 
                 {belowMinimo && (
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                    <p className="font-medium">Pedido mínimo não atingido</p>
+                    <p className="font-medium">Pedido mínimo {tenant.permiteRetirada ? "para entrega " : ""}não atingido</p>
                     <p className="text-xs mt-0.5">
                       Mínimo: <strong>{fmtPrice(tenant.pedidoMinimo)}</strong> · Atual: <strong>{fmtPrice(cartTotal)}</strong> · Faltam <strong>{fmtPrice(tenant.pedidoMinimo - cartTotal)}</strong>
                     </p>
+                    {tenant.permiteRetirada && (
+                      <p className="text-xs mt-0.5">Ou escolha retirar na fábrica, a partir de 1 caixa.</p>
+                    )}
                   </div>
                 )}
 
@@ -859,7 +899,7 @@ export function LojaClient({
                 </button>
                 {belowMinimo && (
                   <p className="text-xs font-medium text-amber-700">
-                    Mín. {fmtPrice(tenant.pedidoMinimo)} · faltam {fmtPrice(tenant.pedidoMinimo - cartTotal)}
+                    Mín. {fmtPrice(tenant.pedidoMinimo)}{tenant.permiteRetirada ? " p/ entrega" : ""} · faltam {fmtPrice(tenant.pedidoMinimo - cartTotal)}
                   </p>
                 )}
               </div>
@@ -1046,7 +1086,10 @@ export function LojaClient({
                   {tenant.exigeAprovacao
                     ? "Faça login para ver os preços e adicionar ao carrinho."
                     : `Entre para usar suas condições. Primeira compra? É só escolher os produtos${
-                        tenant.pedidoMinimo > 0 ? ` (pedido mínimo de ${fmtPrice(tenant.pedidoMinimo)})` : ""}.`}
+                        tenant.pedidoMinimo > 0
+                          ? ` (pedido mínimo de ${fmtPrice(tenant.pedidoMinimo)}${
+                              tenant.permiteRetirada ? " para entrega; retirada na fábrica a partir de 1 caixa" : ""})`
+                          : ""}.`}
                 </p>
               </div>
             </div>

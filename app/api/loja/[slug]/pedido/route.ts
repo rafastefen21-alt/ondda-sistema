@@ -27,6 +27,7 @@ const novoSchema = z.object({
   city:        z.string().optional(),
   state:       z.string().optional(),
   w:           z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined), // link da Ana
+  entrega:     z.enum(["entrega", "retirada"]).optional().default("entrega"),
   // Itens opcionais: cliente pode só se cadastrar sem fazer pedido
   items: z.array(itemSchema).default([]),
 });
@@ -40,6 +41,7 @@ const existenteSchema = z.object({
   notes: z.string().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).optional(),
   w: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined),
+  entrega: z.enum(["entrega", "retirada"]).optional().default("entrega"),
   items: z.array(itemSchema).min(1),
 });
 
@@ -68,6 +70,12 @@ export async function POST(
   }
 
   const data = parsed.data;
+
+  if (data.entrega === "retirada" && !tenant.lojaPermiteRetirada) {
+    return NextResponse.json({ error: "Esta loja não oferece retirada. Escolha a entrega." }, { status: 400 });
+  }
+  // Retirada na fábrica: sem valor mínimo, basta 1 caixa (qualquer item). O mínimo vale para entrega.
+  const valeMinimo = data.entrega !== "retirada";
 
   // Se não há itens no carrinho (cadastro sem pedido), pular validação de produtos
   if (data.items.length === 0 && data.type === "existente") {
@@ -98,7 +106,7 @@ export async function POST(
     // Mínimo antes de criar a conta: recusar depois deixaria um cadastro órfão e
     // a nova tentativa cairia em "email já cadastrado". Conta nova não tem preço especial.
     const minimoLoja = tenant.lojaPedidoMinimo ? Number(tenant.lojaPedidoMinimo) : 0;
-    if (data.items.length > 0 && minimoLoja > 0) {
+    if (valeMinimo && data.items.length > 0 && minimoLoja > 0) {
       const total = data.items.reduce((soma, item) => {
         const p = productMap.get(item.productId)!;
         const preco = p.priceCaixa && p.labelCaixa ? p.priceCaixa
@@ -205,7 +213,7 @@ export async function POST(
   };
 
   // ── Valor mínimo do pedido (validação no servidor) ──────────────────────────
-  if (data.items.length > 0) {
+  if (valeMinimo && data.items.length > 0) {
     const total = data.items.reduce((s, item) => s + resolverItem(item).unitPrice * item.quantity, 0);
     const minimo = tenant.lojaPedidoMinimo ? Number(tenant.lojaPedidoMinimo) : 0;
     if (minimo > 0 && total < minimo) {
@@ -220,7 +228,8 @@ export async function POST(
   // Build notes (append CNPJ if provided)
   const cnpjLine = data.type === "novo" && data.cnpj
     ? `${data.cnpj.replace(/\D/g, "").length === 11 ? "CPF" : "CNPJ"}: ${data.cnpj}` : null;
-  const notesText = [cnpjLine, data.notes].filter(Boolean).join("\n") || null;
+  const retiradaLine = data.entrega === "retirada" ? "RETIRADA NA FÁBRICA" : null;
+  const notesText = [retiradaLine, cnpjLine, data.notes].filter(Boolean).join("\n") || null;
 
   // Create the order
   const order = await prisma.order.create({
@@ -229,6 +238,7 @@ export async function POST(
       clientId,
       status: "PENDENTE_APROVACAO",
       notes: notesText,
+      deliveryAddress: data.entrega === "retirada" ? "Retirada na fábrica" : null,
       paymentMethod: data.type === "existente" ? (data.paymentMethod ?? null) : null,
       items: {
         create: data.items.map((item) => {

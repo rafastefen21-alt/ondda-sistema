@@ -247,6 +247,7 @@ export default async function ConfiguracoesPage() {
             lojaLogoUrl:      tenant.lojaLogoUrl,
             lojaDescricao:    tenant.lojaDescricao,
             lojaExigeAprovacao: tenant.lojaExigeAprovacao,
+            lojaPermiteRetirada: tenant.lojaPermiteRetirada,
             lojaPedidoMinimo: tenant.lojaPedidoMinimo ? Number(tenant.lojaPedidoMinimo) : null,
           }}
         />

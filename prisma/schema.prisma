@@ -155,6 +155,8 @@ model Tenant {
   lojaPedidoMinimo Decimal? @default(0)
   // true: preço e pedido só depois de a equipe aprovar o cadastro. false: loja aberta.
   lojaExigeAprovacao Boolean @default(true)
+  // Retirada na fábrica: sem valor mínimo, a partir de 1 caixa. O mínimo acima vale só para entrega.
+  lojaPermiteRetirada Boolean @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

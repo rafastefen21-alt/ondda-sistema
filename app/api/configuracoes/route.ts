@@ -13,6 +13,7 @@ const schema = z.object({
   lojaDescricao:    z.string().max(200).optional(),
   lojaPedidoMinimo: z.number().min(0).optional().nullable(),
   lojaExigeAprovacao: z.boolean().optional(),
+  lojaPermiteRetirada: z.boolean().optional(),
   // Integrações
   mpPublicKey:     z.string().optional().nullable(),
   mpAccessToken:   z.string().optional().nullable(),
@@ -101,6 +102,7 @@ export async function PATCH(req: NextRequest) {
       ...(d.lojaLogoUrl      !== undefined ? { lojaLogoUrl:      d.lojaLogoUrl   || null } : {}),
       ...(d.lojaDescricao    !== undefined ? { lojaDescricao:    d.lojaDescricao } : {}),
       ...(d.lojaExigeAprovacao !== undefined ? { lojaExigeAprovacao: d.lojaExigeAprovacao } : {}),
+      ...(d.lojaPermiteRetirada !== undefined ? { lojaPermiteRetirada: d.lojaPermiteRetirada } : {}),
       ...(d.lojaPedidoMinimo !== undefined ? { lojaPedidoMinimo: d.lojaPedidoMinimo ?? 0 } : {}),
       // integrações
       ...(d.mpPublicKey     !== undefined ? { mpPublicKey:     d.mpPublicKey   || null } : {}),
